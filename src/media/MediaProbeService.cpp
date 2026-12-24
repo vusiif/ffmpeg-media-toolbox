@@ -37,6 +37,7 @@ MediaFile MediaProbeService::probe(const QString &filePath) const
 
     if (!proc.waitForFinished(30000)) {
         proc.kill();
+        proc.waitForFinished(1000);
         return {};
     }
 
@@ -76,6 +77,10 @@ MediaFile MediaProbeService::parseProbeJson(const QString &json, const QString &
         QString codecType = stream.value(QStringLiteral("codec_type")).toString();
 
         if (codecType == QStringLiteral("video")) {
+            const QJsonObject disposition = stream.value(QStringLiteral("disposition")).toObject();
+            if (disposition.value(QStringLiteral("attached_pic")).toInt() != 0) {
+                continue;
+            }
             VideoStream vs;
             vs.index = stream.value(QStringLiteral("index")).toInt();
             vs.codec = stream.value(QStringLiteral("codec_name")).toString();

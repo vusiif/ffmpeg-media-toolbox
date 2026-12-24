@@ -1,238 +1,138 @@
 #include "ImagePage.h"
 
-#include <QtConcurrent/QtConcurrentRun>
-
-#include <QFileDialog>
-#include <QFileInfo>
-#include <QFormLayout>
 #include <QHBoxLayout>
-#include <QLabel>
-#include <QPixmap>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 
-#include "ElaCheckBox.h"
 #include "ElaComboBox.h"
-#include "ElaPushButton.h"
-#include "ElaScrollPageArea.h"
-#include "ElaSpinBox.h"
+#include "ElaPivot.h"
 #include "ElaText.h"
-#include "ffmpeg/FFmpegCommandBuilder.h"
-#include "ffmpeg/FFmpegLocator.h"
 #include "i18n/TrId.h"
-#include "jobs/Job.h"
-#include "jobs/JobQueue.h"
-#include "output/OutputNaming.h"
+#include "image/ImageBatchTab.h"
+#include "image/ImageConvertTab.h"
+#include "image/ImageEffectsTab.h"
+#include "image/ImageToolsTab.h"
+#include "magick/MagickLocator.h"
 
-ImagePage::ImagePage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
-                     JobQueue *queue, QWidget *parent)
+ImagePage::ImagePage(FFmpegLocator *locator,
+                     FFmpegCommandBuilder *builder,
+                     JobQueue *queue,
+                     MagickLocator *magickLocator,
+                     QWidget *parent)
     : QWidget(parent)
     , m_locator(locator)
     , m_builder(builder)
     , m_queue(queue)
+    , m_magickLocator(magickLocator)
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(30, 24, 30, 24);
-    root->setSpacing(16);
+    root->setSpacing(14);
 
-    auto *titleRow = new QHBoxLayout();
+    // Header Row: Title + Engine Selector + Status Pill
+    auto *headerRow = new QHBoxLayout();
+    headerRow->setSpacing(12);
+
     m_titleLabel = new ElaText(QString(), 13, this);
     m_titleLabel->setTextPixelSize(28);
-    m_browseButton = new ElaPushButton(this);
-    m_browseButton->setFixedHeight(32);
-    connect(m_browseButton, &ElaPushButton::clicked, this, &ImagePage::browseInput);
-    titleRow->addWidget(m_titleLabel);
-    titleRow->addStretch();
-    titleRow->addWidget(m_browseButton);
-    root->addLayout(titleRow);
+    headerRow->addWidget(m_titleLabel);
+    headerRow->addStretch();
 
-    auto *body = new QHBoxLayout();
-    body->setSpacing(16);
+    m_engineCaption = new ElaText(QString(), 13, this);
+    m_engineCombo = new ElaComboBox(this);
+    m_engineCombo->addItems({QString(), QString(), QString()});
+    connect(m_engineCombo, QOverload<int>::of(&ElaComboBox::currentIndexChanged),
+            this, &ImagePage::onEngineChanged);
 
-    // Left Column: Preview Card
-    auto *previewCard = new ElaScrollPageArea(this);
-    previewCard->setMinimumHeight(0);
-    previewCard->setMaximumHeight(QWIDGETSIZE_MAX);
-    auto *previewLayout = new QVBoxLayout(previewCard);
-    previewLayout->setContentsMargins(16, 16, 16, 16);
-    previewLayout->setSpacing(10);
+    m_statusPill = new ElaText(QString(), 12, this);
+    m_statusPill->setAlignment(Qt::AlignCenter);
 
-    m_previewLabel = new QLabel(previewCard);
-    m_previewLabel->setMinimumSize(300, 220);
-    m_previewLabel->setAlignment(Qt::AlignCenter);
-    m_previewLabel->setStyleSheet(QStringLiteral("QLabel { background: rgba(128, 128, 128, 0.08); border-radius: 6px; }"));
-    m_previewLabel->setScaledContents(false);
+    headerRow->addWidget(m_engineCaption);
+    headerRow->addWidget(m_engineCombo);
+    headerRow->addWidget(m_statusPill);
+    root->addLayout(headerRow);
 
-    m_fileLabel = new ElaText(QString(), 13, previewCard);
-    m_fileLabel->setTextPixelSize(12);
-    m_fileLabel->setWordWrap(true);
-    m_fileLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    // Segmented Navigation Switcher
+    m_pivot = new ElaPivot(this);
+    m_pivot->setPivotSpacing(16);
+    m_pivot->setMarkWidth(90);
+    root->addWidget(m_pivot);
 
-    previewLayout->addWidget(m_previewLabel, 1);
-    previewLayout->addWidget(m_fileLabel);
-    body->addWidget(previewCard, 1);
+    m_stackedWidget = new QStackedWidget(this);
+    connect(m_pivot, &ElaPivot::pivotClicked, m_stackedWidget, &QStackedWidget::setCurrentIndex);
+    root->addWidget(m_stackedWidget, 1);
 
-    // Right Column: Settings Card
-    auto *settingsCard = new ElaScrollPageArea(this);
-    settingsCard->setMinimumHeight(0);
-    settingsCard->setMaximumHeight(QWIDGETSIZE_MAX);
-    auto *form = new QFormLayout(settingsCard);
-    form->setContentsMargins(16, 16, 16, 16);
-    form->setSpacing(12);
+    m_convertTab = new ImageConvertTab(m_locator, m_builder, m_queue, m_magickLocator, this);
+    m_batchTab = new ImageBatchTab(m_locator, m_builder, m_queue, m_magickLocator, this);
+    m_effectsTab = new ImageEffectsTab(m_locator, m_builder, m_queue, m_magickLocator, this);
+    m_toolsTab = new ImageToolsTab(m_locator, m_builder, m_queue, m_magickLocator, this);
 
-    m_formatCaption = new ElaText(QString(), 13, settingsCard);
-    m_formatCombo = new ElaComboBox(settingsCard);
-    m_formatCombo->addItems({QStringLiteral("png"), QStringLiteral("jpeg"), QStringLiteral("webp"),
-                             QStringLiteral("bmp")});
+    m_stackedWidget->addWidget(m_convertTab);
+    m_stackedWidget->addWidget(m_batchTab);
+    m_stackedWidget->addWidget(m_effectsTab);
+    m_stackedWidget->addWidget(m_toolsTab);
 
-    m_cropCaption = new ElaText(QString(), 13, settingsCard);
-    auto *cropRow = new QHBoxLayout();
-    m_cropX = new ElaSpinBox(settingsCard);
-    m_cropY = new ElaSpinBox(settingsCard);
-    m_cropW = new ElaSpinBox(settingsCard);
-    m_cropH = new ElaSpinBox(settingsCard);
-    for (ElaSpinBox *spin : {m_cropX, m_cropY, m_cropW, m_cropH}) {
-        spin->setRange(0, 10000);
-        cropRow->addWidget(spin);
+    if (m_magickLocator) {
+        connect(m_magickLocator, &MagickLocator::pathsChanged,
+                this, &ImagePage::updateMagickStatus);
     }
-
-    m_resizeCaption = new ElaText(QString(), 13, settingsCard);
-    auto *resizeRow = new QHBoxLayout();
-    m_resizeW = new ElaSpinBox(settingsCard);
-    m_resizeH = new ElaSpinBox(settingsCard);
-    for (ElaSpinBox *spin : {m_resizeW, m_resizeH}) {
-        spin->setRange(0, 10000);
-        resizeRow->addWidget(spin);
-    }
-
-    m_rotateCaption = new ElaText(QString(), 13, settingsCard);
-    m_rotateCombo = new ElaComboBox(settingsCard);
-    m_rotateCombo->addItems({QStringLiteral("0"), QStringLiteral("90"),
-                             QStringLiteral("180"), QStringLiteral("270")});
-
-    m_flipCaption = new ElaText(QString(), 13, settingsCard);
-    auto *flipRow = new QHBoxLayout();
-    m_flipH = new ElaCheckBox(settingsCard);
-    m_flipV = new ElaCheckBox(settingsCard);
-    flipRow->addWidget(m_flipH);
-    flipRow->addWidget(m_flipV);
-    flipRow->addStretch();
-
-    m_qualityCaption = new ElaText(QString(), 13, settingsCard);
-    m_qualitySpin = new ElaSpinBox(settingsCard);
-    m_qualitySpin->setRange(1, 100);
-    m_qualitySpin->setValue(90);
-
-    form->addRow(m_formatCaption, m_formatCombo);
-    form->addRow(m_cropCaption, cropRow);
-    form->addRow(m_resizeCaption, resizeRow);
-    form->addRow(m_rotateCaption, m_rotateCombo);
-    form->addRow(m_flipCaption, flipRow);
-    form->addRow(m_qualityCaption, m_qualitySpin);
-
-    auto *rightWrapper = new QVBoxLayout();
-    rightWrapper->setContentsMargins(0, 0, 0, 0);
-    rightWrapper->setSpacing(10);
-    rightWrapper->addWidget(settingsCard);
-    rightWrapper->addStretch();
-    body->addLayout(rightWrapper, 1);
-
-    root->addLayout(body, 1);
-
-    auto *buttonRow = new QHBoxLayout();
-    buttonRow->addStretch();
-    m_addButton = new ElaPushButton(this);
-    m_addButton->setFixedHeight(38);
-    m_addButton->setMinimumWidth(140);
-    connect(m_addButton, &ElaPushButton::clicked, this, &ImagePage::addToQueue);
-    buttonRow->addWidget(m_addButton);
-    root->addLayout(buttonRow);
-
-    m_previewWatcher = new QFutureWatcher<QImage>(this);
-    connect(m_previewWatcher, &QFutureWatcher<QImage>::finished, this, [this]() {
-        const QImage img = m_previewWatcher->result();
-        if (!img.isNull()) {
-            m_previewLabel->setPixmap(QPixmap::fromImage(img));
-        }
-    });
 
     retranslateUi();
 }
 
-ImagePage::~ImagePage()
+void ImagePage::onEngineChanged(int index)
 {
-    if (m_previewWatcher) {
-        disconnect(m_previewWatcher, nullptr, this, nullptr);
-        if (m_previewWatcher->isRunning()) {
-            m_previewWatcher->cancel();
-            m_previewWatcher->waitForFinished();
-        }
+    if (m_convertTab) m_convertTab->setEngineMode(index);
+    if (m_batchTab) m_batchTab->setEngineMode(index);
+    if (m_effectsTab) m_effectsTab->setEngineMode(index);
+    if (m_toolsTab) m_toolsTab->setEngineMode(index);
+}
+
+void ImagePage::updateMagickStatus()
+{
+    const bool ready = m_magickLocator && m_magickLocator->isValid();
+    if (ready) {
+        m_statusPill->setText(trId("magick.status.ready"));
+        m_statusPill->setStyleSheet(QStringLiteral(
+            "color: #0e7a0d; background: rgba(14, 122, 13, 0.12); border-radius: 10px; padding: 3px 10px;"));
+    } else {
+        m_statusPill->setText(trId("magick.status.notFound"));
+        m_statusPill->setStyleSheet(QStringLiteral(
+            "color: #9e6b00; background: rgba(196, 130, 0, 0.14); border-radius: 10px; padding: 3px 10px;"));
     }
-}
-
-void ImagePage::browseInput()
-{
-    const QString path = QFileDialog::getOpenFileName(
-        this, trId("image.title"), QString(),
-        QStringLiteral("Image files (*.png *.jpg *.jpeg *.webp *.bmp *.tiff *.gif);;All files (*)"));
-    if (path.isEmpty()) return;
-
-    m_inputFile = path;
-    m_fileLabel->setText(QFileInfo(path).fileName());
-    startPreview();
-}
-
-void ImagePage::startPreview()
-{
-    if (m_inputFile.isEmpty()) return;
-    if (m_previewWatcher->isRunning()) {
-        m_previewWatcher->cancel();
-        m_previewWatcher->waitForFinished();
-    }
-    const QString path = m_inputFile;
-    const QSize target = m_previewLabel->size();
-    m_previewWatcher->setFuture(QtConcurrent::run([path, target]() {
-        QImage img(path);
-        if (img.isNull()) return QImage();
-        return img.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    }));
-}
-
-void ImagePage::addToQueue()
-{
-    if (m_inputFile.isEmpty()) return;
-
-    QString ext = m_formatCombo->currentText();
-    if (ext == QLatin1String("jpeg")) ext = QStringLiteral("jpg");
-
-    const QString outputPath = OutputNaming::build(m_inputFile,
-                                                   QStringLiteral("{name}.{format}"), ext);
-
-    const QStringList args = m_builder->buildImageOperation(
-        m_inputFile, outputPath,
-        m_cropX->value(), m_cropY->value(), m_cropW->value(), m_cropH->value(),
-        m_resizeW->value(), m_resizeH->value(),
-        m_rotateCombo->currentText().toInt(),
-        m_flipH->isChecked(), m_flipV->isChecked(),
-        m_formatCombo->currentText(),
-        m_qualitySpin->value());
-
-    auto *job = new Job();
-    job->setName(trId("image.job").arg(QFileInfo(m_inputFile).fileName()));
-    job->setCommand(m_locator->ffmpegPath(), args);
-    m_queue->addJob(job);
 }
 
 void ImagePage::retranslateUi()
 {
+    const int currentIdx = m_pivot->getCurrentIndex();
+    if (!m_convertTabTitle.isEmpty()) {
+        m_pivot->removePivot(m_convertTabTitle);
+        m_pivot->removePivot(m_batchTabTitle);
+        m_pivot->removePivot(m_effectsTabTitle);
+        m_pivot->removePivot(m_toolsTabTitle);
+    }
+    m_convertTabTitle = trId("image.tab.convert");
+    m_batchTabTitle = trId("image.tab.batch");
+    m_effectsTabTitle = trId("image.tab.effects");
+    m_toolsTabTitle = trId("image.tab.tools");
+    m_pivot->appendPivot(m_convertTabTitle);
+    m_pivot->appendPivot(m_batchTabTitle);
+    m_pivot->appendPivot(m_effectsTabTitle);
+    m_pivot->appendPivot(m_toolsTabTitle);
+    if (currentIdx >= 0 && currentIdx < m_stackedWidget->count()) {
+        m_pivot->setCurrentIndex(currentIdx);
+    }
+
     m_titleLabel->setText(trId("image.title"));
-    m_browseButton->setText(trId("common.browse"));
-    m_formatCaption->setText(trId("convert.outputFormat") + QStringLiteral(":"));
-    m_cropCaption->setText(trId("image.crop") + QStringLiteral(":"));
-    m_resizeCaption->setText(trId("image.resize") + QStringLiteral(":"));
-    m_rotateCaption->setText(trId("image.rotate") + QStringLiteral(":"));
-    m_flipCaption->setText(trId("image.flip") + QStringLiteral(":"));
-    m_flipH->setText(trId("image.flipH"));
-    m_flipV->setText(trId("image.flipV"));
-    m_qualityCaption->setText(trId("convert.quality") + QStringLiteral(":"));
-    m_addButton->setText(trId("convert.addToQueue"));
+    m_engineCaption->setText(trId("image.engine.label") + QStringLiteral(":"));
+    m_engineCombo->setItemText(0, trId("magick.engine.auto"));
+    m_engineCombo->setItemText(1, trId("magick.engine.imagemagick"));
+    m_engineCombo->setItemText(2, trId("magick.engine.ffmpeg"));
+
+    updateMagickStatus();
+
+    if (m_convertTab) m_convertTab->retranslateUi();
+    if (m_batchTab) m_batchTab->retranslateUi();
+    if (m_effectsTab) m_effectsTab->retranslateUi();
+    if (m_toolsTab) m_toolsTab->retranslateUi();
 }

@@ -4,8 +4,11 @@
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <memory>
 
 #include "BatchPipeline.h"
+
+class QSettings;
 
 class PipelineManager : public QObject
 {
@@ -19,7 +22,7 @@ public:
         bool isBuiltIn = false;
     };
 
-    explicit PipelineManager(QObject *parent = nullptr);
+    explicit PipelineManager(QObject *parent = nullptr, const QString &settingsFilePath = {});
 
     QStringList names() const;
     QList<TemplateInfo> allTemplates() const;
@@ -34,4 +37,7 @@ signals:
 
 private:
     static QList<TemplateInfo> defaultBuiltInTemplates();
+    std::unique_ptr<QSettings> makeSettings() const;
+
+    QString m_settingsFilePath;
 };

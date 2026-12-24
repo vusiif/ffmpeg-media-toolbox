@@ -96,7 +96,18 @@ void tst_MultiTrackCompositor::testPictureInPictureVideoFilter()
     QVERIFY(vf.contains(QStringLiteral("color=yellow")));
     QVERIFY(vf.contains(QStringLiteral("t=3")));
 
-    // 4. Time range
+    // 4. Malicious borderColor falls back to safe default "white"
+    cfg.borderColor = QStringLiteral("red:t=1,movie=evil.mp4[x]");
+    vf = MultiTrackCompositor::buildVideoFilter(cfg);
+    QVERIFY(vf.contains(QStringLiteral("color=white")));
+    QVERIFY(!vf.contains(QStringLiteral("movie=evil.mp4")));
+
+    // 5. Valid hex borderColor with alpha passes validation
+    cfg.borderColor = QStringLiteral("#00FF00@0.5");
+    vf = MultiTrackCompositor::buildVideoFilter(cfg);
+    QVERIFY(vf.contains(QStringLiteral("color=#00FF00@0.5")));
+
+    // 6. Time range
     cfg.hasTimeRange = true;
     cfg.startTimeSec = 5.0;
     cfg.durationSec = 10.0;
@@ -116,6 +127,7 @@ void tst_MultiTrackCompositor::testSideBySideVideoFilter()
     QVERIFY(vf.contains(QStringLiteral("hstack=inputs=2[outv]")));
     QVERIFY(vf.contains(QStringLiteral("scale=960:1080")));
     QVERIFY(vf.contains(QStringLiteral("pad=960:1080")));
+    QCOMPARE(vf.count(QStringLiteral("setsar=1")), 2);
 }
 
 void tst_MultiTrackCompositor::testTopBottomVideoFilter()
@@ -130,6 +142,7 @@ void tst_MultiTrackCompositor::testTopBottomVideoFilter()
     QVERIFY(vf.contains(QStringLiteral("vstack=inputs=2[outv]")));
     QVERIFY(vf.contains(QStringLiteral("scale=1920:540")));
     QVERIFY(vf.contains(QStringLiteral("pad=1920:540")));
+    QCOMPARE(vf.count(QStringLiteral("setsar=1")), 2);
 }
 
 void tst_MultiTrackCompositor::testAudioMixingPolicies()
@@ -144,6 +157,14 @@ void tst_MultiTrackCompositor::testAudioMixingPolicies()
     QVERIFY(af.contains(QStringLiteral("volume=1.00")));
     QVERIFY(af.contains(QStringLiteral("volume=0.80")));
     QVERIFY(af.contains(QStringLiteral("amix=inputs=2")));
+    QVERIFY(af.contains(QStringLiteral(":normalize=0")));
+
+    // 1b. Graceful degradation when one or both inputs lack audio
+    const QString mainOnly = MultiTrackCompositor::buildAudioFilter(cfg, true, false);
+    QCOMPARE(mainOnly, QStringLiteral("[0:a]volume=1.00[outa]"));
+    const QString pipOnly = MultiTrackCompositor::buildAudioFilter(cfg, false, true);
+    QCOMPARE(pipOnly, QStringLiteral("[1:a]volume=0.80[outa]"));
+    QVERIFY(MultiTrackCompositor::buildAudioFilter(cfg, false, false).isEmpty());
 
     // 2. Ducking
     cfg.audioPolicy = AudioMixPolicy::Ducking;
@@ -201,6 +222,13 @@ void tst_MultiTrackCompositor::testBuildCommand()
     cmd = MultiTrackCompositor::buildCommand(QStringLiteral("a.mp4"), QStringLiteral("b.mp4"), QStringLiteral("out.mp4"), cfg);
     QVERIFY(cmd.contains(QStringLiteral("-an")));
     QVERIFY(!cmd.contains(QStringLiteral("[outa]")));
+
+    // Check MixDual when neither input has audio
+    cfg.audioPolicy = AudioMixPolicy::MixDual;
+    cmd = MultiTrackCompositor::buildCommand(QStringLiteral("a.mp4"), QStringLiteral("b.mp4"), QStringLiteral("out.mp4"), cfg, false, false);
+    QVERIFY(cmd.contains(QStringLiteral("-an")));
+    QVERIFY(!cmd.contains(QStringLiteral("[outa]")));
+    QVERIFY(!cmd.contains(QStringLiteral("-c:a")));
 }
 
 QTEST_MAIN(tst_MultiTrackCompositor)

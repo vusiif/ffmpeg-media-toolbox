@@ -146,25 +146,37 @@ QStringList BatchPipeline::buildCommand(const QString &inputPath, const QString 
         args << QStringLiteral("-vn");
         args << QStringLiteral("-map") << QStringLiteral("0:a?");
 
-        const QString afilter = buildAudioFilter();
-        if (!afilter.isEmpty()) {
-            args << QStringLiteral("-af") << afilter;
+        const QString ac = sanitizeCodec(m_step.audioCodec);
+        const bool isAudioCopy = (ac == QLatin1String("copy"));
+        if (!isAudioCopy) {
+            const QString afilter = buildAudioFilter();
+            if (!afilter.isEmpty()) {
+                args << QStringLiteral("-af") << afilter;
+            }
         }
 
-        const QString ac = sanitizeCodec(m_step.audioCodec);
-        if (!ac.isEmpty() && ac != QLatin1String("copy")) {
+        if (!ac.isEmpty() && !isAudioCopy) {
             args << QStringLiteral("-c:a") << ac;
             if (!m_step.audioBitrate.isEmpty()) {
                 args << QStringLiteral("-b:a") << m_step.audioBitrate;
             }
-        } else if (ac == QLatin1String("copy")) {
+        } else if (isAudioCopy) {
             args << QStringLiteral("-c:a") << QStringLiteral("copy");
         }
     } else {
         // Video pipeline
-        const QString vfilter = buildVideoFilter();
+        QString vc = sanitizeCodec(m_step.videoCodec);
+        const bool isVideoCopy = (vc == QLatin1String("copy"));
+        if (!isVideoCopy && m_step.hwAccel && caps && caps->hasHwAcceleration()) {
+            const QString hwEnc = caps->bestHwEncoder(m_step.videoCodec);
+            if (!hwEnc.isEmpty()) {
+                vc = hwEnc;
+            }
+        }
 
-        if (hasWatermark) {
+        const QString vfilter = isVideoCopy ? QString() : buildVideoFilter();
+
+        if (hasWatermark && !isVideoCopy) {
             // Complex filter for watermark overlay
             QStringList filterComplexParts;
             QString currentBase = QStringLiteral("[0:v]");
@@ -189,16 +201,7 @@ QStringList BatchPipeline::buildCommand(const QString &inputPath, const QString 
             args << QStringLiteral("-map") << QStringLiteral("0:v?");
         }
 
-        // Video codec & quality
-        QString vc = sanitizeCodec(m_step.videoCodec);
-        if (m_step.hwAccel && caps && caps->hasHwAcceleration()) {
-            const QString hwEnc = caps->bestHwEncoder(m_step.videoCodec);
-            if (!hwEnc.isEmpty()) {
-                vc = hwEnc;
-            }
-        }
-
-        if (!vc.isEmpty() && vc != QLatin1String("copy")) {
+        if (!vc.isEmpty() && !isVideoCopy) {
             args << QStringLiteral("-c:v") << vc;
 
             if (m_step.videoBitrateKbps > 0) {
@@ -210,7 +213,7 @@ QStringList BatchPipeline::buildCommand(const QString &inputPath, const QString 
             if (!m_step.speedPreset.isEmpty()) {
                 args << QStringLiteral("-preset") << m_step.speedPreset;
             }
-        } else if (vc == QLatin1String("copy")) {
+        } else if (isVideoCopy) {
             args << QStringLiteral("-c:v") << QStringLiteral("copy");
         }
 
@@ -224,26 +227,31 @@ QStringList BatchPipeline::buildCommand(const QString &inputPath, const QString 
                 args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
             }
 
-            const QString afilter = buildAudioFilter();
-            if (!afilter.isEmpty()) {
-                args << QStringLiteral("-af") << afilter;
+            const QString ac = sanitizeCodec(m_step.audioCodec);
+            const bool isAudioCopy = (ac == QLatin1String("copy"));
+            if (!isAudioCopy) {
+                const QString afilter = buildAudioFilter();
+                if (!afilter.isEmpty()) {
+                    args << QStringLiteral("-af") << afilter;
+                }
             }
 
-            const QString ac = sanitizeCodec(m_step.audioCodec);
-            if (!ac.isEmpty() && ac != QLatin1String("copy")) {
+            if (!ac.isEmpty() && !isAudioCopy) {
                 args << QStringLiteral("-c:a") << ac;
                 if (!m_step.audioBitrate.isEmpty()) {
                     args << QStringLiteral("-b:a") << m_step.audioBitrate;
                 }
-            } else if (ac == QLatin1String("copy")) {
+            } else if (isAudioCopy) {
                 args << QStringLiteral("-c:a") << QStringLiteral("copy");
             }
         }
 
         // Preserve subtitles if container supports and all streams requested
-        if (m_step.preserveAllStreams && RemuxPolicy::containerSupportsSubtitleCodec(outExt, QStringLiteral("subrip"))) {
-            args << QStringLiteral("-map") << QStringLiteral("0:s?");
-            args << QStringLiteral("-c:s") << QStringLiteral("copy");
+        if (m_step.preserveAllStreams) {
+            if (const auto subCodec = RemuxPolicy::subtitleCodecForContainer(outExt); subCodec.has_value()) {
+                args << QStringLiteral("-map") << QStringLiteral("0:s?");
+                args << QStringLiteral("-c:s") << (subCodec->isEmpty() ? QStringLiteral("copy") : *subCodec);
+            }
         }
     }
 

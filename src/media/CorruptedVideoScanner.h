@@ -101,6 +101,9 @@ private slots:
 private:
     void recordError(double timestamp, const QString &errorMsg);
     void finalizeCurrentSegment();
+    void processStdoutLine(const QString &line);
+    void processStderrLine(const QString &line);
+    void flushBuffers();
 
     const FFmpegLocator *m_locator;
     QProcess *m_process = nullptr;
@@ -115,8 +118,8 @@ private:
     double m_activeFreezeStart = -1.0;
     double m_activeFreezeDuration = 0.0;
 
-    QString m_stdoutBuffer;
-    QString m_stderrBuffer;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_stderrBuffer;
 
     QVector<CorruptedSegment> m_segments;
     CorruptedSegment m_activeSegment;

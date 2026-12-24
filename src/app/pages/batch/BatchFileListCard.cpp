@@ -214,7 +214,8 @@ void BatchFileListCard::onRemoveSelectedClicked()
 
     for (int row : rows) {
         if (row >= 0 && row < m_inputFiles.size()) {
-            m_inputFiles.removeAt(row);
+            const QString removed = m_inputFiles.takeAt(row);
+            m_relativeSubDirs.remove(removed);
         }
     }
     syncFileListModel();

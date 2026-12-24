@@ -15,6 +15,7 @@ private slots:
     void testParseFreezeDetect();
     void testSegmentColorAndType();
     void testGenerateQCReport();
+    void testNullLocatorGuard();
 };
 
 void tst_CorruptedVideoScanner::testExtractTimestampHms()
@@ -170,6 +171,21 @@ void tst_CorruptedVideoScanner::testGenerateQCReport()
     QVERIFY(report.contains(QStringLiteral("Black Frame Intervals:   1")));
     QVERIFY(report.contains(QStringLiteral("Detailed Issues Timeline:")));
     QVERIFY(report.contains(QStringLiteral("test.mp4")));
+}
+
+void tst_CorruptedVideoScanner::testNullLocatorGuard()
+{
+    CorruptedVideoScanner scanner(nullptr);
+    bool finishedCalled = false;
+    bool ok = true;
+    QObject::connect(&scanner, &CorruptedVideoScanner::scanFinished, this,
+                     [&](bool success, const QVector<CorruptedSegment> &) {
+                         finishedCalled = true;
+                         ok = success;
+                     });
+    QVERIFY(!scanner.startScan(QStringLiteral("missing.mp4"), 10.0));
+    QVERIFY(finishedCalled);
+    QVERIFY(!ok);
 }
 
 QTEST_MAIN(tst_CorruptedVideoScanner)

@@ -11,6 +11,7 @@ Job::Job(QObject *parent)
 QUuid Job::id() const { return m_id; }
 void Job::setId(const QUuid &id) { m_id = id; }
 QString Job::name() const { return m_name; }
+JobEngine Job::engine() const { return m_engine; }
 JobType Job::type() const { return m_type; }
 JobStatus Job::status() const { return m_status; }
 double Job::progress() const { return m_progress; }
@@ -25,6 +26,13 @@ void Job::setName(const QString &name)
     if (m_name == name) return;
     m_name = name;
     emit nameChanged();
+}
+
+void Job::setEngine(JobEngine engine)
+{
+    if (m_engine == engine) return;
+    m_engine = engine;
+    emit commandChanged();
 }
 
 void Job::setType(JobType type) { m_type = type; }
@@ -97,7 +105,10 @@ QString Job::commandDisplayString() const
     for (const JobStep &step : steps) {
         QStringList parts;
         parts << m_commandProgram;
-        for (QString arg : FFmpegProcess::buildInvocationArguments(step.arguments)) {
+        const QStringList invocationArgs = (m_engine == JobEngine::FFmpeg)
+            ? FFmpegProcess::buildInvocationArguments(step.arguments)
+            : step.arguments;
+        for (QString arg : invocationArgs) {
             if (!m_executionWorkspace.isEmpty()) arg.replace(workspaceToken(), m_executionWorkspace);
             if (arg.contains(QLatin1Char(' '))) {
                 parts << QStringLiteral("\"%1\"").arg(arg);
@@ -152,6 +163,7 @@ QJsonObject Job::toJson() const
     QJsonObject obj;
     obj[QStringLiteral("id")] = m_id.toString(QUuid::WithoutBraces);
     obj[QStringLiteral("name")] = m_name;
+    obj[QStringLiteral("engine")] = static_cast<int>(m_engine);
     obj[QStringLiteral("type")] = static_cast<int>(m_type);
     obj[QStringLiteral("status")] = static_cast<int>(m_status);
     obj[QStringLiteral("progress")] = m_progress;
@@ -196,7 +208,10 @@ QJsonObject Job::toJson() const
     }
 
     QJsonArray logsArray;
-    for (const JobLog &log : m_logs) {
+    constexpr int kMaxPersistedLogs = 200;
+    const int startIdx = qMax(0, m_logs.size() - kMaxPersistedLogs);
+    for (int i = startIdx; i < m_logs.size(); ++i) {
+        const JobLog &log = m_logs.at(i);
         QJsonObject logObj;
         logObj[QStringLiteral("time")] = log.timestamp.toString(Qt::ISODate);
         logObj[QStringLiteral("msg")] = log.message;
@@ -220,10 +235,25 @@ Job* Job::fromJson(const QJsonObject &obj, QObject *parent)
     }
 
     job->setName(obj.value(QStringLiteral("name")).toString());
-    job->setType(static_cast<JobType>(obj.value(QStringLiteral("type")).toInt(0)));
+    const int engineInt = obj.value(QStringLiteral("engine")).toInt(static_cast<int>(JobEngine::FFmpeg));
+    const JobEngine engine = (engineInt >= static_cast<int>(JobEngine::FFmpeg) &&
+                              engineInt <= static_cast<int>(JobEngine::ImageMagick))
+        ? static_cast<JobEngine>(engineInt)
+        : JobEngine::FFmpeg;
+    job->setEngine(engine);
 
-    int statusInt = obj.value(QStringLiteral("status")).toInt(static_cast<int>(JobStatus::Pending));
-    auto status = static_cast<JobStatus>(statusInt);
+    const int typeInt = obj.value(QStringLiteral("type")).toInt(static_cast<int>(JobType::Conversion));
+    const JobType type = (typeInt >= static_cast<int>(JobType::Conversion) &&
+                          typeInt <= static_cast<int>(JobType::VideoOperation))
+        ? static_cast<JobType>(typeInt)
+        : JobType::Conversion;
+    job->setType(type);
+
+    const int statusInt = obj.value(QStringLiteral("status")).toInt(static_cast<int>(JobStatus::Pending));
+    JobStatus status = (statusInt >= static_cast<int>(JobStatus::Pending) &&
+                        statusInt <= static_cast<int>(JobStatus::Cancelled))
+        ? static_cast<JobStatus>(statusInt)
+        : JobStatus::Pending;
     QString errMsg = obj.value(QStringLiteral("errorMessage")).toString();
     // If the job was Running or Preparing when the application exited, mark as Cancelled/Interrupted
     if (status == JobStatus::Running || status == JobStatus::Preparing) {
@@ -238,7 +268,12 @@ Job* Job::fromJson(const QJsonObject &obj, QObject *parent)
     job->setProgress(obj.value(QStringLiteral("progress")).toDouble(0.0));
     job->setTotalDuration(obj.value(QStringLiteral("totalDuration")).toDouble(0.0));
     job->setOutputFile(obj.value(QStringLiteral("outputFile")).toString());
-    job->setPriority(static_cast<JobPriority>(obj.value(QStringLiteral("priority")).toInt(static_cast<int>(JobPriority::Normal))));
+    const int prioInt = obj.value(QStringLiteral("priority")).toInt(static_cast<int>(JobPriority::Normal));
+    const JobPriority prio = (prioInt >= static_cast<int>(JobPriority::Low) &&
+                              prioInt <= static_cast<int>(JobPriority::Urgent))
+        ? static_cast<JobPriority>(prioInt)
+        : JobPriority::Normal;
+    job->setPriority(prio);
     job->setRelativeSubPath(obj.value(QStringLiteral("relativeSubPath")).toString());
     job->setAutoSoftwareFallback(obj.value(QStringLiteral("autoSoftwareFallback")).toBool(true));
     job->setFallbackAttempted(obj.value(QStringLiteral("fallbackAttempted")).toBool(false));

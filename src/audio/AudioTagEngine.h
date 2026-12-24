@@ -72,6 +72,7 @@ public:
     static QString formatToString(AudioFormat fmt);
     static AudioFormat formatFromString(const QString &str);
     static QString codecForFormat(AudioFormat fmt);
+    static bool supportsCoverArt(AudioFormat fmt);
 
     // Generates metadata injection arguments (-metadata key=value ...)
     static QStringList buildMetadataArgs(const AudioMetadata &meta, AudioFormat fmt);

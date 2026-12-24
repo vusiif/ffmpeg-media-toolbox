@@ -323,9 +323,18 @@ void VideoClipTab::initJoinCard()
 void VideoClipTab::setInputFile(const QString &path)
 {
     VideoTabBase::setInputFile(path);
-    if (m_trimPlayer && !path.isEmpty()) {
-        m_trimPlayer->loadMedia(path);
+    m_keyframes.clear();
+    if (m_trimPlayer) {
+        m_trimPlayer->clearKeyframes();
+        if (!path.isEmpty()) {
+            m_trimPlayer->loadMedia(path);
+        }
     }
+    if (m_prevKeyframeBtn) m_prevKeyframeBtn->setEnabled(false);
+    if (m_nextKeyframeBtn) m_nextKeyframeBtn->setEnabled(false);
+    if (m_snapInButton) m_snapInButton->setEnabled(false);
+    if (m_snapOutButton) m_snapOutButton->setEnabled(false);
+    updateKeyframeStatus();
     detectKeyframes();
 }
 
@@ -339,9 +348,21 @@ void VideoClipTab::detectKeyframes()
     if (!m_probeProcess) {
         m_probeProcess = new QProcess(this);
         connect(m_probeProcess, &QProcess::finished, this, &VideoClipTab::onKeyframeProbeFinished);
+        connect(m_probeProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+            m_keyframes.clear();
+            if (m_prevKeyframeBtn) m_prevKeyframeBtn->setEnabled(false);
+            if (m_nextKeyframeBtn) m_nextKeyframeBtn->setEnabled(false);
+            if (m_snapInButton) m_snapInButton->setEnabled(false);
+            if (m_snapOutButton) m_snapOutButton->setEnabled(false);
+            if (m_keyframeStatusLabel) m_keyframeStatusLabel->setText(trId("cut.keyframe.detectFailed"));
+        });
     }
     const QString ffprobe = m_locator ? m_locator->ffprobePath() : QStringLiteral("ffprobe");
     const QStringList args = SmartCutEngine::buildKeyframeProbeCommand(ffprobe, m_inputFile);
+    if (args.isEmpty()) {
+        if (m_keyframeStatusLabel) m_keyframeStatusLabel->setText(trId("cut.keyframe.detectFailed"));
+        return;
+    }
     m_probeProcess->start(args.first(), args.mid(1));
 }
 
@@ -586,4 +607,6 @@ void VideoClipTab::retranslateUi()
     m_joinAddButton->setText(trId("common.open"));
     m_joinRemoveButton->setText(trId("common.delete"));
     m_joinButton->setText(trId("convert.addToQueue"));
+
+    if (m_cutDialog) m_cutDialog->retranslateUi();
 }

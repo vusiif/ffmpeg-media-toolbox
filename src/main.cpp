@@ -23,7 +23,7 @@ int main(int argc, char *argv[])
     darkPalette.setColor(QPalette::WindowText, QColor(0xdf, 0xdf, 0xdf));
     darkPalette.setColor(QPalette::Base, QColor(0x2b, 0x2b, 0x2b));
     darkPalette.setColor(QPalette::AlternateBase, QColor(0x20, 0x20, 0x20));
-    darkPalette.setColor(QPalette::ToolTipBase, Qt::white);
+    darkPalette.setColor(QPalette::ToolTipBase, QColor(0x2d, 0x2d, 0x2d));
     darkPalette.setColor(QPalette::ToolTipText, Qt::white);
     darkPalette.setColor(QPalette::Text, QColor(0xdf, 0xdf, 0xdf));
     darkPalette.setColor(QPalette::Button, QColor(0x2b, 0x2b, 0x2b));

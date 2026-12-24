@@ -426,8 +426,13 @@ FilterStudioDialog::FilterStudioDialog(FFmpegLocator *locator, MediaProbeService
 
     m_previewProcess = new QProcess(this);
     connect(m_previewProcess, &QProcess::finished, this, &FilterStudioDialog::onPreviewProcessFinished);
+    connect(m_previewProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_previewProgress->setVisible(false);
+        m_genPreviewBtn->setEnabled(true);
+        m_previewStatusLabel->setText(trId("filter.preview.failed"));
+    });
 
-    updateFilterStrings();
+    retranslateUi();
 }
 
 FilterStudioDialog::~FilterStudioDialog()
@@ -513,10 +518,19 @@ void FilterStudioDialog::onClearLut()
     updateFilterStrings();
 }
 
+void FilterStudioDialog::setApplyToConvertVisible(bool visible)
+{
+    if (m_applyBtn) {
+        m_applyBtn->setVisible(visible);
+    }
+}
+
 void FilterStudioDialog::onPresetChanged(int index)
 {
     const auto p = static_cast<ColorPreset>(m_presetCombo->itemData(index).toInt());
     m_videoOpts.applyPreset(p);
+    m_videoOpts.lutFilePath.clear();
+    m_lutPathEdit->clear();
     syncUiFromOptions();
     updateFilterStrings();
 }
@@ -725,17 +739,23 @@ void FilterStudioDialog::onExportClicked()
         return;
     }
 
+    if (!m_locator || !m_locator->isValid() || !m_queue) {
+        QMessageBox::warning(this, trId("filter.dialog.title"), trId("ffmpeg.notFound"));
+        return;
+    }
+
     const QString ext = QFileInfo(m_inputFile).suffix().isEmpty() ? QStringLiteral("mp4") : QFileInfo(m_inputFile).suffix();
     const QString output = OutputNaming::build(m_inputFile,
                                                QStringLiteral("{name}_filtered.{format}"),
                                                ext);
 
-    const QString ffmpeg = m_locator ? m_locator->ffmpegPath() : QStringLiteral("ffmpeg");
+    const QString ffmpeg = m_locator->ffmpegPath();
     const QStringList args = MediaFilterStudio::buildFilterExportCommand(
         m_inputFile, output, m_videoOpts, m_audioOpts, QStringLiteral("libx264"), QStringLiteral("aac"), 18);
 
     auto *job = new Job();
     job->setName(QStringLiteral("Render Filter Studio: %1").arg(QFileInfo(m_inputFile).fileName()));
+    job->setOutputFile(output);
     job->setCommand(ffmpeg, args);
     m_queue->addJob(job);
 

@@ -785,7 +785,21 @@ void PipCompositorDialog::onCopyCommand()
         m_mainPath, m_pipPath, output, m_config);
 
     const QString ffmpegPath = m_locator ? m_locator->ffmpegPath() : QStringLiteral("ffmpeg");
-    const QString fullCmd = ffmpegPath + QStringLiteral(" ") + args.join(QStringLiteral(" "));
+    auto quoteArg = [](const QString &arg) -> QString {
+        if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('"'))) {
+            QString escaped = arg;
+            escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+            return QStringLiteral("\"%1\"").arg(escaped);
+        }
+        return arg;
+    };
+    QStringList parts;
+    parts.reserve(args.size() + 1);
+    parts << quoteArg(ffmpegPath);
+    for (const QString &a : args) {
+        parts << quoteArg(a);
+    }
+    const QString fullCmd = parts.join(QLatin1Char(' '));
 
     QGuiApplication::clipboard()->setText(fullCmd);
     QMessageBox::information(this, trId("common.success"), trId("compositor.cmdCopiedNotice"));

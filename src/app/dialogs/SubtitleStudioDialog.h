@@ -2,6 +2,7 @@
 
 #include <QDialog>
 #include <QList>
+#include <QPointer>
 #include <QProcess>
 #include <QString>
 
@@ -88,7 +89,10 @@ private:
     // AI Status / Progress
     ElaProgressBar *m_aiProgressBar = nullptr;
     ElaText *m_aiStatusLabel = nullptr;
-    QProcess *m_aiProcess = nullptr;
+    QPointer<QProcess> m_extractProcess;
+    QPointer<QProcess> m_aiProcess;
+    QString m_tempWavPath;
+    QString m_tempWhisperOutBase;
 
     // Bottom Action Buttons
     ElaPushButton *m_burnBtn = nullptr;

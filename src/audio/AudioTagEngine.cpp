@@ -162,6 +162,11 @@ QString AudioTagEngine::codecForFormat(AudioFormat fmt)
     }
 }
 
+bool AudioTagEngine::supportsCoverArt(AudioFormat fmt)
+{
+    return fmt == AudioFormat::MP3 || fmt == AudioFormat::M4A || fmt == AudioFormat::FLAC;
+}
+
 QStringList AudioTagEngine::buildMetadataArgs(const AudioMetadata &meta, AudioFormat fmt)
 {
     QStringList args;
@@ -183,9 +188,12 @@ QStringList AudioTagEngine::buildMetadataArgs(const AudioMetadata &meta, AudioFo
     addTag(QStringLiteral("disc"), meta.disc);
     addTag(QStringLiteral("comment"), meta.comment);
 
-    if (meta.hasCoverImage()) {
+    if (fmt == AudioFormat::MP3) {
+        args << QStringLiteral("-id3v2_version") << QStringLiteral("3");
+    }
+
+    if (meta.hasCoverImage() && supportsCoverArt(fmt)) {
         if (fmt == AudioFormat::MP3) {
-            args << QStringLiteral("-id3v2_version") << QStringLiteral("3");
             args << QStringLiteral("-metadata:s:v") << QStringLiteral("title=Album cover");
             args << QStringLiteral("-metadata:s:v") << QStringLiteral("comment=Cover (front)");
         } else {
@@ -209,8 +217,8 @@ QStringList AudioTagEngine::buildExtractCommand(
     args << QStringLiteral("-y");
     args << QStringLiteral("-i") << inputPath;
 
-    const bool hasCover = options.metadata.hasCoverImage();
-    if (hasCover) {
+    const bool embedCover = options.metadata.hasCoverImage() && supportsCoverArt(options.format);
+    if (embedCover) {
         args << QStringLiteral("-i") << options.metadata.coverImagePath;
         args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
         args << QStringLiteral("-map") << QStringLiteral("1:0");
@@ -218,13 +226,13 @@ QStringList AudioTagEngine::buildExtractCommand(
         args << QStringLiteral("-map") << QStringLiteral("0:a:0?");
     }
 
-    // Audio filter chain
+    // Audio filter chain: apply volume gain before loudness normalization.
     QStringList filters;
-    if (options.normalizeLoudness) {
-        filters << QStringLiteral("loudnorm=I=-16:TP=-1.5:LRA=11");
-    }
     if (qAbs(options.volumeGain - 1.0) > 0.01) {
         filters << QStringLiteral("volume=%1").arg(options.volumeGain, 0, 'f', 2);
+    }
+    if (options.normalizeLoudness) {
+        filters << QStringLiteral("loudnorm=I=-16:TP=-1.5:LRA=11");
     }
     if (!filters.isEmpty()) {
         args << QStringLiteral("-af") << filters.join(QStringLiteral(","));
@@ -244,7 +252,7 @@ QStringList AudioTagEngine::buildExtractCommand(
         args << QStringLiteral("-ac") << QString::number(options.channels);
     }
 
-    if (hasCover) {
+    if (embedCover) {
         args << QStringLiteral("-c:v") << QStringLiteral("copy");
     }
 
@@ -266,8 +274,10 @@ QStringList AudioTagEngine::buildCoverExtractCommand(
     QStringList args;
     args << QStringLiteral("-y");
     args << QStringLiteral("-i") << mediaPath;
+    args << QStringLiteral("-map") << QStringLiteral("0:v:m:disposition:attached_pic");
     args << QStringLiteral("-an");
     args << QStringLiteral("-vcodec") << QStringLiteral("copy");
+    args << QStringLiteral("-frames:v") << QStringLiteral("1");
     args << outputImagePath;
     return args;
 }

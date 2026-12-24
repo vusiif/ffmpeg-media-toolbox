@@ -2,6 +2,7 @@
 
 #include "ffmpeg/FFmpegLocator.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -58,7 +59,16 @@ bool MediaSalvageEngine::start(const QString &inputPath,
     }
 
     const QFileInfo outInfo(outputPath);
-    QDir().mkpath(outInfo.absolutePath());
+    if (!QDir().mkpath(outInfo.absolutePath())) {
+        m_lastError = QStringLiteral("Failed to create output directory: %1").arg(outInfo.absolutePath());
+        setState(State::Failed);
+        emit finished(false, QString(), m_lastError);
+        return false;
+    }
+
+    m_outputExistedBefore = outInfo.exists();
+    m_outputMtimeBeforeMs = m_outputExistedBefore ? outInfo.lastModified().toMSecsSinceEpoch() : 0;
+    m_outputSizeBefore = m_outputExistedBefore ? outInfo.size() : 0;
 
     m_inputPath = inputPath;
     m_outputPath = outputPath;
@@ -148,18 +158,29 @@ QStringList MediaSalvageEngine::buildArguments(const QString &inputPath,
          << QStringLiteral("-map") << QStringLiteral("0:v?")
          << QStringLiteral("-map") << QStringLiteral("0:a?");
 
+    const QString suffix = QFileInfo(outputPath).suffix().toLower();
+    const bool supportsFastStart = (suffix == QLatin1String("mp4") ||
+                                    suffix == QLatin1String("mov") ||
+                                    suffix == QLatin1String("m4v"));
+
     if (mode == SalvageMode::FastRemux) {
-        args << QStringLiteral("-c") << QStringLiteral("copy")
-             << QStringLiteral("-movflags") << QStringLiteral("+faststart")
-             << outputPath;
+        args << QStringLiteral("-c") << QStringLiteral("copy");
+        if (supportsFastStart) {
+            args << QStringLiteral("-movflags") << QStringLiteral("+faststart");
+        }
+        args << outputPath;
     } else {
-        args << QStringLiteral("-c:v") << QStringLiteral("libx264")
+        args << QStringLiteral("-vf") << QStringLiteral("scale=trunc(iw/2)*2:trunc(ih/2)*2")
+             << QStringLiteral("-c:v") << QStringLiteral("libx264")
+             << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p")
              << QStringLiteral("-preset") << QStringLiteral("fast")
              << QStringLiteral("-crf") << QStringLiteral("23")
              << QStringLiteral("-c:a") << QStringLiteral("aac")
-             << QStringLiteral("-b:a") << QStringLiteral("192k")
-             << QStringLiteral("-movflags") << QStringLiteral("+faststart")
-             << outputPath;
+             << QStringLiteral("-b:a") << QStringLiteral("192k");
+        if (supportsFastStart) {
+            args << QStringLiteral("-movflags") << QStringLiteral("+faststart");
+        }
+        args << outputPath;
     }
 
     return args;
@@ -186,12 +207,37 @@ void MediaSalvageEngine::setState(State newState)
     }
 }
 
+void MediaSalvageEngine::processStderrLine(const QString &line)
+{
+    emit logMessage(line);
+    if (line.contains(QStringLiteral("error"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("invalid"), Qt::CaseInsensitive)
+        || line.contains(QStringLiteral("fatal"), Qt::CaseInsensitive)) {
+        m_lastError = line;
+    }
+}
+
+void MediaSalvageEngine::flushBuffers()
+{
+    const QString outTail = QString::fromUtf8(m_stdoutBuffer).trimmed();
+    m_stdoutBuffer.clear();
+    if (!outTail.isEmpty()) {
+        parseProgressLine(outTail);
+    }
+
+    const QString errTail = QString::fromUtf8(m_stderrBuffer).trimmed();
+    m_stderrBuffer.clear();
+    if (!errTail.isEmpty()) {
+        processStderrLine(errTail);
+    }
+}
+
 void MediaSalvageEngine::onReadyReadStdout()
 {
-    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    m_stdoutBuffer.append(m_process->readAllStandardOutput());
     int newlineIdx = -1;
-    while ((newlineIdx = m_stdoutBuffer.indexOf(QLatin1Char('\n'))) != -1) {
-        const QString line = m_stdoutBuffer.left(newlineIdx).trimmed();
+    while ((newlineIdx = m_stdoutBuffer.indexOf('\n')) != -1) {
+        const QString line = QString::fromUtf8(m_stdoutBuffer.left(newlineIdx)).trimmed();
         m_stdoutBuffer.remove(0, newlineIdx + 1);
         if (!line.isEmpty()) {
             parseProgressLine(line);
@@ -201,18 +247,13 @@ void MediaSalvageEngine::onReadyReadStdout()
 
 void MediaSalvageEngine::onReadyReadStderr()
 {
-    m_stderrBuffer.append(QString::fromUtf8(m_process->readAllStandardError()));
+    m_stderrBuffer.append(m_process->readAllStandardError());
     int newlineIdx = -1;
-    while ((newlineIdx = m_stderrBuffer.indexOf(QLatin1Char('\n'))) != -1) {
-        const QString line = m_stderrBuffer.left(newlineIdx).trimmed();
+    while ((newlineIdx = m_stderrBuffer.indexOf('\n')) != -1) {
+        const QString line = QString::fromUtf8(m_stderrBuffer.left(newlineIdx)).trimmed();
         m_stderrBuffer.remove(0, newlineIdx + 1);
         if (!line.isEmpty()) {
-            emit logMessage(line);
-            if (line.contains(QStringLiteral("error"), Qt::CaseInsensitive)
-                || line.contains(QStringLiteral("invalid"), Qt::CaseInsensitive)
-                || line.contains(QStringLiteral("fatal"), Qt::CaseInsensitive)) {
-                m_lastError = line;
-            }
+            processStderrLine(line);
         }
     }
 }
@@ -220,7 +261,15 @@ void MediaSalvageEngine::onReadyReadStderr()
 void MediaSalvageEngine::parseProgressLine(const QString &line)
 {
     if (line.startsWith(QStringLiteral("out_time_us="))) {
-        const qint64 us = line.mid(12).trimmed().toLongLong();
+        const QString value = line.mid(12).trimmed();
+        if (value == QLatin1String("N/A")) {
+            return;
+        }
+        bool ok = false;
+        const qint64 us = value.toLongLong(&ok);
+        if (!ok || us < 0) {
+            return;
+        }
         const double sec = static_cast<double>(us) / 1000000.0;
         if (m_totalDuration > 0.0) {
             m_progress = qBound(0.0, sec / m_totalDuration, 0.99);
@@ -234,24 +283,31 @@ void MediaSalvageEngine::parseProgressLine(const QString &line)
 
 void MediaSalvageEngine::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    Q_UNUSED(exitStatus);
-    const QFileInfo outInfo(m_outputPath);
-    const bool outOk = outInfo.exists() && outInfo.size() > 0;
+    // Drain any unread data and flush trailing lines without newline
+    onReadyReadStdout();
+    onReadyReadStderr();
+    flushBuffers();
 
     if (m_state == State::Cancelled) {
         emit finished(false, m_outputPath, QStringLiteral("Operation cancelled."));
         return;
     }
 
-    if (exitCode == 0 && outOk) {
+    const QFileInfo outInfo(m_outputPath);
+    const bool outOk = outInfo.exists() && outInfo.isFile() && outInfo.size() > 0;
+    const bool isFresh = outOk && (!m_outputExistedBefore
+                                   || outInfo.lastModified().toMSecsSinceEpoch() > m_outputMtimeBeforeMs
+                                   || outInfo.size() != m_outputSizeBefore);
+
+    if (exitStatus == QProcess::NormalExit && exitCode == 0 && outOk) {
         m_progress = 1.0;
         emit progressChanged(1.0);
         setState(State::Success);
         emit statusMessage(QStringLiteral("Salvage finished successfully."));
         emit finished(true, m_outputPath, QString());
-    } else if (outOk) {
+    } else if (exitStatus == QProcess::NormalExit && isFresh) {
         // In salvage scenarios, FFmpeg might return non-zero due to end-of-file truncation or dropped bad packets,
-        // but still successfully salvage valid video frames to output!
+        // but still generate a new/updated non-empty output file during this run.
         m_progress = 1.0;
         emit progressChanged(1.0);
         setState(State::Success);
@@ -260,7 +316,7 @@ void MediaSalvageEngine::onProcessFinished(int exitCode, QProcess::ExitStatus ex
     } else {
         setState(State::Failed);
         if (m_lastError.isEmpty()) {
-            m_lastError = QStringLiteral("FFmpeg exited with code %1 without generating output.").arg(exitCode);
+            m_lastError = QStringLiteral("FFmpeg exited with code %1 without generating valid output.").arg(exitCode);
         }
         emit statusMessage(QStringLiteral("Salvage failed: %1").arg(m_lastError));
         emit finished(false, m_outputPath, m_lastError);

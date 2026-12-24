@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QLabel>
 #include <QProcess>
 #include <QScrollArea>
@@ -279,6 +280,7 @@ void ABCompareDialog::onCaptureFinished()
 void ABCompareDialog::onEvaluateQuality()
 {
     if (m_sourcePath.isEmpty() || m_previewPath.isEmpty()) return;
+    if (m_evaluator->isRunning()) return;
 
     m_evalQualityBtn->setEnabled(false);
     m_qualityScoreLabel->setText(trId("quality.evaluating"));
@@ -290,7 +292,17 @@ void ABCompareDialog::onEvaluateQuality()
     opts.sampleStart = qMax(0.0, m_timeSpin->value() - 2.5);
     opts.sampleDuration = 5.0;
 
-    m_evaluator->startEvaluation(m_sourcePath, m_previewPath, opts, 5.0);
+    int refWidth = 0;
+    int refHeight = 0;
+    if (!m_sourceTempImg.isEmpty() && QFile::exists(m_sourceTempImg)) {
+        const QSize sz = QImageReader(m_sourceTempImg).size();
+        if (sz.isValid()) {
+            refWidth = sz.width();
+            refHeight = sz.height();
+        }
+    }
+
+    m_evaluator->startEvaluation(m_sourcePath, m_previewPath, opts, 5.0, refWidth, refHeight);
 }
 
 void ABCompareDialog::onQualityEvaluationFinished(const VideoQualityResult &res)
@@ -300,6 +312,10 @@ void ABCompareDialog::onQualityEvaluationFinished(const VideoQualityResult &res)
         m_qualityScoreLabel->setText(res.summaryText());
         m_qualityScoreLabel->setStyleSheet(QStringLiteral("font-weight: bold; color: %1;").arg(res.ratingColor().name()));
     } else {
-        m_qualityScoreLabel->setText(trId("quality.failed"));
+        const QString errText = res.errorMessage.isEmpty()
+            ? trId("quality.failed")
+            : trId("quality.failed") + QStringLiteral(": ") + res.errorMessage;
+        m_qualityScoreLabel->setText(errText);
+        m_qualityScoreLabel->setStyleSheet(QStringLiteral("color: #d83b01;"));
     }
 }

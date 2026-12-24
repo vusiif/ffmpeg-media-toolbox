@@ -9,6 +9,8 @@ namespace Animation {
 bool AnimatedImageConfig::isModified() const
 {
     if (format != OutputFormat::GIF) return true;
+    if (qAbs(startSec) > 0.001) return true;
+    if (qAbs(durationSec - 3.0) > 0.001) return true;
     if (fps != 15) return true;
     if (qAbs(speedMultiplier - 1.0) > 0.01) return true;
     if (direction != PlaybackDirection::Normal) return true;
@@ -18,6 +20,9 @@ bool AnimatedImageConfig::isModified() const
     if (statsMode != PaletteStatsMode::Diff) return true;
     if (dither != DitherMode::Bayer) return true;
     if (bayerScale != 3) return true;
+    if (!diffModeRectangle) return true;
+    if (webpQuality != 75) return true;
+    if (webpLossless) return true;
     if (loopCount != 0) return true;
     return false;
 }
@@ -115,13 +120,18 @@ QString AnimatedImageEngine::buildFilterGraph(const AnimatedImageConfig &config)
         baseFilters << QStringLiteral("setpts=PTS/%1").arg(factor, 0, 'f', 2);
     }
 
-    // 3. Scaling
+    // 3. Scaling (WebP requires even dimensions)
+    const QString autoDim = (config.format == OutputFormat::WebP)
+                                ? QStringLiteral("-2")
+                                : QStringLiteral("-1");
     if (config.width > 0 && config.height > 0) {
-        baseFilters << QStringLiteral("scale=%1:%2:flags=lanczos").arg(config.width).arg(config.height);
+        const int w = (config.format == OutputFormat::WebP) ? qMax(2, (config.width / 2) * 2) : config.width;
+        const int h = (config.format == OutputFormat::WebP) ? qMax(2, (config.height / 2) * 2) : config.height;
+        baseFilters << QStringLiteral("scale=%1:%2:flags=lanczos").arg(w).arg(h);
     } else if (config.width > 0) {
-        baseFilters << QStringLiteral("scale=%1:-1:flags=lanczos").arg(config.width);
+        baseFilters << QStringLiteral("scale=%1:%2:flags=lanczos").arg(config.width).arg(autoDim);
     } else if (config.height > 0) {
-        baseFilters << QStringLiteral("scale=-1:%1:flags=lanczos").arg(config.height);
+        baseFilters << QStringLiteral("scale=%1:%2:flags=lanczos").arg(autoDim).arg(config.height);
     }
 
     // 4. Direction (Reverse / PingPong)
@@ -189,11 +199,12 @@ QStringList AnimatedImageEngine::buildCommand(
         args << QStringLiteral("-ss") << formatTime(config.startSec);
     }
 
-    args << QStringLiteral("-i") << inputPath;
-
+    // Place -t before -i so input slicing does not truncate PingPong reverse half or speed-adjusted output.
     if (config.durationSec > 0.0) {
         args << QStringLiteral("-t") << formatTime(config.durationSec);
     }
+
+    args << QStringLiteral("-i") << inputPath;
 
     const QString filter = buildFilterGraph(config);
 
@@ -202,6 +213,13 @@ QStringList AnimatedImageEngine::buildCommand(
     } else {
         args << QStringLiteral("-vf") << filter;
     }
+
+    if (config.format != OutputFormat::GIF && config.direction == PlaybackDirection::PingPong) {
+        args << QStringLiteral("-map") << QStringLiteral("[outv]");
+    }
+
+    // GIF uses -loop -1 for play-once; WebP and APNG use 1 for play-once and 0 for infinite.
+    const int webpApngLoop = (config.loopCount < 0) ? 1 : config.loopCount;
 
     switch (config.format) {
     case OutputFormat::GIF:
@@ -216,13 +234,13 @@ QStringList AnimatedImageEngine::buildCommand(
             args << QStringLiteral("-lossless") << QStringLiteral("0");
             args << QStringLiteral("-q:v") << QString::number(qBound(0, config.webpQuality, 100));
         }
-        args << QStringLiteral("-loop") << QString::number(config.loopCount);
+        args << QStringLiteral("-loop") << QString::number(webpApngLoop);
         args << QStringLiteral("-an");
         break;
 
     case OutputFormat::APNG:
         args << QStringLiteral("-vcodec") << QStringLiteral("apng");
-        args << QStringLiteral("-plays") << QString::number(config.loopCount);
+        args << QStringLiteral("-plays") << QString::number(webpApngLoop);
         args << QStringLiteral("-an");
         break;
     }

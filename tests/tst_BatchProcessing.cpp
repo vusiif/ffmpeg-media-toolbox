@@ -18,12 +18,14 @@ class BatchProcessingTest : public QObject
 private slots:
     void matrixDefaultTargets();
     void matrixSubpathAndOutputPathResolution();
+    void matrixRejectsPathTraversal();
     void matrixRecursiveDirectoryScan();
     void queuePauseAndResume();
     void queueCancelAllAndRetryAllFailed();
     void queueJobReordering();
     void queuePriorityScheduling();
     void folderWatcherStabilityDetection();
+    void folderWatcherRejectsOverlappingOutput();
 };
 
 void BatchProcessingTest::matrixDefaultTargets()
@@ -72,6 +74,40 @@ void BatchProcessingTest::matrixSubpathAndOutputPathResolution()
 
     // Verify parent directory was created automatically
     QVERIFY(QDir(tempDir.path() + QStringLiteral("/Season 1/Extras")).exists());
+}
+
+void BatchProcessingTest::matrixRejectsPathTraversal()
+{
+    QCOMPARE(BatchExportMatrix::sanitizeSubPath(QStringLiteral("../../etc/passwd")),
+             QStringLiteral("etc/passwd"));
+    QCOMPARE(BatchExportMatrix::sanitizeSubPath(QStringLiteral("./a/../b//./c")),
+             QStringLiteral("a/b/c"));
+    QCOMPARE(BatchExportMatrix::sanitizeSubPath(QStringLiteral("C:/evil/dir")),
+             QStringLiteral("evil/dir"));
+    QCOMPARE(BatchExportMatrix::sanitizeSubPath(QStringLiteral("..\\..\\C:\\windows\\system32")),
+             QStringLiteral("windows/system32"));
+
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QDir baseDir(tempDir.path());
+
+    const QString out1 = BatchExportMatrix::resolveOutputPath(tempDir.path(),
+                                                            QStringLiteral("../../outside"),
+                                                            QStringLiteral("clip"),
+                                                            QStringLiteral("mp4"),
+                                                            QStringLiteral("_out"));
+    const QString rel1 = baseDir.relativeFilePath(out1);
+    QVERIFY(!rel1.startsWith(QLatin1String("..")));
+    QVERIFY(!QDir::isAbsolutePath(rel1));
+
+    const QString out2 = BatchExportMatrix::resolveOutputPath(tempDir.path(),
+                                                            QStringLiteral("C:/evil"),
+                                                            QStringLiteral("../../clip"),
+                                                            QStringLiteral("mp4"),
+                                                            QStringLiteral("/../_x"));
+    const QString rel2 = baseDir.relativeFilePath(out2);
+    QVERIFY(!rel2.startsWith(QLatin1String("..")));
+    QVERIFY(!QDir::isAbsolutePath(rel2));
 }
 
 void BatchProcessingTest::matrixRecursiveDirectoryScan()
@@ -307,6 +343,22 @@ void BatchProcessingTest::folderWatcherStabilityDetection()
     QCOMPARE(readySpy.first().at(0).toString(), filePath);
 
     watcher.stopWatching();
+    QVERIFY(!watcher.isWatching());
+}
+
+void BatchProcessingTest::folderWatcherRejectsOverlappingOutput()
+{
+    QTemporaryDir watchDir;
+    QVERIFY(watchDir.isValid());
+
+    const QString nestedOut = watchDir.filePath(QStringLiteral("out"));
+    QVERIFY(QDir().mkpath(nestedOut));
+
+    FolderWatcherService watcher;
+    QVERIFY(!watcher.startWatching(watchDir.path(), watchDir.path()));
+    QVERIFY(!watcher.isWatching());
+
+    QVERIFY(!watcher.startWatching(watchDir.path(), nestedOut));
     QVERIFY(!watcher.isWatching());
 }
 

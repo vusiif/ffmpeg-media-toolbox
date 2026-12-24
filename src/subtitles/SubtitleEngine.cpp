@@ -74,10 +74,20 @@ qint64 SubtitleItem::parseTime(const QString &timeStr)
     return (hours * 3600 + minutes * 60 + seconds) * 1000 + msec;
 }
 
+namespace {
+QString stripLeadingBom(QString text)
+{
+    if (text.startsWith(QChar(0xFEFF))) {
+        text.remove(0, 1);
+    }
+    return text;
+}
+} // namespace
+
 QList<SubtitleItem> SubtitleEngine::parseSrt(const QString &content)
 {
     QList<SubtitleItem> items;
-    const QString clean = content.trimmed();
+    const QString clean = stripLeadingBom(content).trimmed();
     if (clean.isEmpty()) return items;
 
     const QStringList blocks = clean.split(QRegularExpression(QStringLiteral("\r?\n\r?\n+")),
@@ -133,7 +143,7 @@ QList<SubtitleItem> SubtitleEngine::parseSrt(const QString &content)
 QList<SubtitleItem> SubtitleEngine::parseVtt(const QString &content)
 {
     QList<SubtitleItem> items;
-    QString clean = content.trimmed();
+    QString clean = stripLeadingBom(content).trimmed();
     if (clean.startsWith(QStringLiteral("WEBVTT"), Qt::CaseInsensitive)) {
         int firstNl = clean.indexOf(QLatin1Char('\n'));
         if (firstNl >= 0) {
@@ -202,7 +212,7 @@ QList<SubtitleItem> SubtitleEngine::loadFromFile(const QString &filePath)
         return {};
     }
 
-    const QString content = QString::fromUtf8(file.readAll());
+    const QString content = stripLeadingBom(QString::fromUtf8(file.readAll()));
     file.close();
 
     const QString ext = QFileInfo(filePath).suffix().toLower();
@@ -252,8 +262,12 @@ QString SubtitleEngine::serializeAss(const QList<SubtitleItem> &items, const QSt
     QString out;
     QTextStream ts(&out);
 
+    QString safeTitle = title;
+    safeTitle.remove(QLatin1Char('\r'));
+    safeTitle.remove(QLatin1Char('\n'));
+
     ts << "[Script Info]\n";
-    ts << "Title: " << title << "\n";
+    ts << "Title: " << safeTitle << "\n";
     ts << "ScriptType: v4.00+\n";
     ts << "WrapStyle: 0\n";
     ts << "ScaledBorderAndShadow: yes\n";
@@ -283,7 +297,12 @@ QString SubtitleEngine::serializeAss(const QList<SubtitleItem> &items, const QSt
 
     for (const auto &item : items) {
         QString text = item.text;
+        text.replace(QStringLiteral("\r\n"), QStringLiteral("\\N"));
+        text.replace(QLatin1Char('\r'), QStringLiteral("\\N"));
         text.replace(QLatin1Char('\n'), QStringLiteral("\\N"));
+        // Neutralize ASS override tags in plain dialogue text.
+        text.replace(QLatin1Char('{'), QChar(0xFF5B));
+        text.replace(QLatin1Char('}'), QChar(0xFF5D));
         ts << "Dialogue: 0,"
            << formatAssTime(item.startTimeMs) << ","
            << formatAssTime(item.endTimeMs) << ","
@@ -325,9 +344,11 @@ bool SubtitleEngine::saveToFile(const QString &filePath, const QList<SubtitleIte
     }
 
     const QByteArray bytes = data.toUtf8();
-    file.write(bytes);
+    const qint64 written = file.write(bytes);
+    const bool flushed = file.flush();
+    const bool ok = (written == bytes.size()) && flushed && (file.error() == QFileDevice::NoError);
     file.close();
-    return true;
+    return ok && (file.error() == QFileDevice::NoError);
 }
 
 void SubtitleEngine::shiftTime(QList<SubtitleItem> &items, qint64 offsetMs)
@@ -397,8 +418,13 @@ bool SubtitleEngine::splitItem(QList<SubtitleItem> &items, int index, qint64 spl
     if (space > 0 && space < text.length() - 1) {
         orig.text = text.left(space).trimmed();
         second.text = text.mid(space + 1).trimmed();
+    } else if (mid > 0) {
+        // CJK or no-space text: split at character midpoint instead of duplicating full text.
+        orig.text = text.left(mid).trimmed();
+        second.text = text.mid(mid).trimmed();
     } else {
-        second.text = text;
+        orig.text = text;
+        second.text.clear();
     }
 
     items.insert(index + 1, second);

@@ -58,6 +58,9 @@ void VideoTabBase::enqueue(const QString &name, const QStringList &args)
     auto *job = new Job();
     job->setName(name);
     job->setCommand(m_locator->ffmpegPath(), args);
+    if (m_mediaInfo.duration > 0.0) {
+        job->setTotalDuration(m_mediaInfo.duration);
+    }
     m_queue->addJob(job);
     ElaMessageBar::success(ElaMessageBarType::TopRight,
                            trId("video.title"),

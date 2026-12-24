@@ -24,6 +24,7 @@
 #include "pages/VideoPage.h"
 #include "pages/AudioPage.h"
 #include "repair/UntruncLocator.h"
+#include "magick/MagickLocator.h"
 #include "ffmpeg/FFmpegCapabilities.h"
 #include "ffmpeg/FFmpegCommandBuilder.h"
 #include "ffmpeg/FFmpegLocator.h"
@@ -64,12 +65,14 @@ MainWindow::MainWindow(LanguageManager *languageManager, QWidget *parent)
     m_jobQueue->setMaxConcurrent(
         settings.value(QStringLiteral("jobs/maxConcurrent"), 1).toInt());
     m_untruncLocator = new UntruncLocator(this);
+    m_magickLocator = new MagickLocator(this);
 
     const QByteArray geometry = settings.value(QStringLiteral("window/geometry")).toByteArray();
     if (geometry.isEmpty() || !restoreGeometry(geometry)) {
         resize(1200, 740);
     }
     setStackSwitchMode(ElaWindowType::StackSwitchMode::None);
+    setWindowTitle(trId("app.title"));
     setUserInfoCardTitle(trId("app.title"));
     setUserInfoCardSubTitle(formatShortVersion(m_ffmpegLocator->ffmpegVersion()));
 
@@ -112,6 +115,31 @@ MainWindow::MainWindow(LanguageManager *languageManager, QWidget *parent)
 
 MainWindow::~MainWindow() = default;
 
+bool MainWindow::confirmAndQuit()
+{
+    QSettings settings(AppSettings::organization(), AppSettings::application());
+    settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
+
+    if (m_jobQueue && m_jobQueue->hasRunningJobs()) {
+        const auto answer = QMessageBox::question(
+            this,
+            trId("app.title"),
+            m_languageManager && m_languageManager->language().startsWith(QLatin1String("zh"))
+                ? QStringLiteral("当前队列中仍有正在执行的转码任务，确定要退出程序并终止任务吗？")
+                : QStringLiteral("There are active tasks running in the queue. Are you sure you want to quit and cancel them?"),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            return false;
+        }
+    }
+
+    if (m_trayIcon) {
+        m_trayIcon->hide();
+    }
+    return true;
+}
+
 void MainWindow::closeEvent(QCloseEvent *event)
 {
     QSettings settings(AppSettings::organization(), AppSettings::application());
@@ -127,24 +155,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
         return;
     }
 
-    if (m_jobQueue && m_jobQueue->hasRunningJobs()) {
-        const auto answer = QMessageBox::question(
-            this,
-            trId("app.title"),
-            m_languageManager && m_languageManager->language().startsWith(QLatin1String("zh"))
-                ? QStringLiteral("当前队列中仍有正在执行的转码任务，确定要退出程序并终止任务吗？")
-                : QStringLiteral("There are active tasks running in the queue. Are you sure you want to quit and cancel them?"),
-            QMessageBox::Yes | QMessageBox::No,
-            QMessageBox::No);
-        if (answer != QMessageBox::Yes) {
-            event->ignore();
-            return;
-        }
+    if (!confirmAndQuit()) {
+        event->ignore();
+        return;
     }
 
-    if (m_trayIcon) {
-        m_trayIcon->hide();
-    }
     event->accept();
     qApp->quit();
 }
@@ -177,7 +192,11 @@ void MainWindow::initTrayIcon()
     m_trayMenu->addSeparator();
 
     m_quitAction = m_trayMenu->addAction(trId("tray.quit"));
-    connect(m_quitAction, &QAction::triggered, qApp, &QApplication::quit);
+    connect(m_quitAction, &QAction::triggered, this, [this]() {
+        if (confirmAndQuit()) {
+            qApp->quit();
+        }
+    });
 
     m_trayIcon->setContextMenu(m_trayMenu);
 
@@ -218,10 +237,11 @@ void MainWindow::showNotification(const QString &title, const QString &message, 
 void MainWindow::initPages()
 {
     m_homePage = new HomePage(m_ffmpegLocator, m_ffmpegCaps, m_jobQueue, m_untruncLocator, this);
+    m_homePage->setMagickLocator(m_magickLocator);
     m_convertPage = new ConvertPage(m_ffmpegLocator, m_commandBuilder, m_mediaProbe,
                                     m_ffmpegCaps, m_recentFiles, m_jobQueue, this);
-    m_imagePage = new ImagePage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, this);
-    m_joinPage = new JoinPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, this);
+    m_imagePage = new ImagePage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_magickLocator, this);
+    m_joinPage = new JoinPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_magickLocator, this);
     m_videoPage = new VideoPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_mediaProbe, this);
     m_audioPage = new AudioPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_mediaProbe, this);
     m_repairPage = new RepairPage(m_ffmpegLocator, m_mediaProbe, m_untruncLocator, m_jobQueue, this);
@@ -229,7 +249,7 @@ void MainWindow::initPages()
                                 this);
     m_queuePage = new QueuePage(m_jobQueue, this);
     m_settingsPage = new SettingsPage(m_ffmpegLocator, m_ffmpegCaps, m_recentFiles,
-                                      m_jobQueue, m_languageManager, this);
+                                      m_jobQueue, m_languageManager, m_magickLocator, this);
 
     m_homePage->setTargetPages(m_convertPage, m_videoPage, m_repairPage, m_batchPage, m_queuePage);
     connect(m_homePage, &HomePage::navigationRequested, this, [this](QWidget *targetPage) {

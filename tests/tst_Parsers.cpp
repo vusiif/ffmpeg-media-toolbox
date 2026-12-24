@@ -19,6 +19,7 @@ private slots:
     void probeJsonMultiAudioAndSubtitles();
     void probeJsonHdrVideoDetected();
     void probeJsonAudioOnlyDetectsAudio();
+    void probeJsonAudioWithAttachedPicDetectsAudio();
     void probeJsonImageDetectsImage();
     void probeJsonInvalidReturnsEmpty();
     void detectMediaTypeByFormatName();
@@ -282,6 +283,28 @@ void ParsersTest::probeJsonAudioOnlyDetectsAudio()
     QCOMPARE(media.type, MediaType::Audio);
     QVERIFY(!media.hasVideo());
     QVERIFY(media.hasAudio());
+}
+
+void ParsersTest::probeJsonAudioWithAttachedPicDetectsAudio()
+{
+    const QString json = QStringLiteral(
+        "{"
+        "\"format\": { \"format_name\": \"mp3\", \"duration\": \"180.0\","
+        "  \"size\": \"5000000\", \"bit_rate\": \"320000\" },"
+        "\"streams\": ["
+        "  { \"index\": 0, \"codec_type\": \"audio\", \"codec_name\": \"mp3\","
+        "    \"sample_rate\": \"44100\", \"channels\": 2 },"
+        "  { \"index\": 1, \"codec_type\": \"video\", \"codec_name\": \"mjpeg\","
+        "    \"width\": 600, \"height\": 600,"
+        "    \"disposition\": { \"attached_pic\": 1 } }"
+        "]"
+        "}");
+
+    const MediaFile media = MediaProbeService::parseProbeJson(json, QStringLiteral("cover.mp3"));
+    QCOMPARE(media.type, MediaType::Audio);
+    QVERIFY(!media.hasVideo());
+    QVERIFY(media.hasAudio());
+    QVERIFY(media.videoStreams.isEmpty());
 }
 
 void ParsersTest::probeJsonImageDetectsImage()

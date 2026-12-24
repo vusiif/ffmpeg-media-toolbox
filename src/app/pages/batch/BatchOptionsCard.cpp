@@ -299,6 +299,9 @@ FFmpegCommandBuilder::ConversionOptions BatchOptionsCard::currentOptions(
     }
 
     opts.hdrTonemap = m_hdrTonemapCombo->currentData().toString();
+    if (m_hwAccelCheck->isChecked() && m_caps) {
+        opts.hwAccel = m_caps->recommendedHwAccelForEncoder(opts.videoCodec);
+    }
 
     QStringList vFilters;
     const QString res = m_resolutionCombo ? m_resolutionCombo->currentData().toString() : QString();
@@ -414,6 +417,10 @@ void BatchOptionsCard::rebuildCodecLists()
     if (m_caps && m_caps->hasHwAcceleration()) {
         m_hwDeviceLabel->setText(QStringLiteral("(%1)").arg(m_caps->primaryHwDeviceName()));
         m_hwAccelCheck->setEnabled(true);
+        if (!m_initializedHwDefault) {
+            m_hwAccelCheck->setChecked(true);
+            m_initializedHwDefault = true;
+        }
     } else {
         m_hwDeviceLabel->setText(QStringLiteral("(%1)").arg(trId("convert.hwAccel.none")));
         m_hwAccelCheck->setEnabled(false);
@@ -429,10 +436,13 @@ void BatchOptionsCard::refreshPresetList()
     m_presetCombo->clear();
     m_presetCombo->addItem(QString());
     m_presetCombo->addItems(m_presets->names());
-    m_presetCombo->blockSignals(false);
     if (!current.isEmpty()) {
-        m_presetCombo->setCurrentText(current);
+        const int idx = m_presetCombo->findText(current);
+        if (idx >= 0) {
+            m_presetCombo->setCurrentIndex(idx);
+        }
     }
+    m_presetCombo->blockSignals(false);
 }
 
 void BatchOptionsCard::loadPreset(const QString &name)
@@ -464,6 +474,8 @@ void BatchOptionsCard::loadPreset(const QString &name)
     setComboData(m_audioChannelsCombo, values.value(QStringLiteral("audioChannels")).toString());
     m_audioNormalizeCheck->setChecked(values.value(QStringLiteral("audioNormalize"), false).toBool());
     setComboData(m_speedPresetCombo, values.value(QStringLiteral("speedPreset")).toString());
+    setComboData(m_resolutionCombo, values.value(QStringLiteral("resolution")).toString());
+    setComboData(m_fpsCombo, values.value(QStringLiteral("fps")).toString());
     setComboData(m_pixFmtCombo, values.value(QStringLiteral("pixFmt")).toString());
     setComboData(m_colorSpaceCombo, values.value(QStringLiteral("colorProfile")).toString());
     setComboData(m_hdrTonemapCombo, values.value(QStringLiteral("hdrTonemap")).toString());

@@ -24,6 +24,7 @@ class VideoPage;
 class AudioPage;
 class RepairPage;
 class UntruncLocator;
+class MagickLocator;
 
 class MainWindow : public ElaWindow
 {
@@ -37,6 +38,7 @@ private:
     void initPages();
     void initTrayIcon();
     void retranslateUi();
+    bool confirmAndQuit();
     void showNotification(const QString &title, const QString &message, bool isError = false);
 
 protected:
@@ -50,6 +52,7 @@ protected:
     JobQueue *m_jobQueue = nullptr;
     LanguageManager *m_languageManager = nullptr;
     UntruncLocator *m_untruncLocator = nullptr;
+    MagickLocator *m_magickLocator = nullptr;
 
     HomePage *m_homePage = nullptr;
     ConvertPage *m_convertPage = nullptr;

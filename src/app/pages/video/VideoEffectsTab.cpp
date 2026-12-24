@@ -159,11 +159,14 @@ void VideoEffectsTab::initPipCard()
     m_openPipStudioBtn->setFixedHeight(36);
     connect(m_openPipStudioBtn, &ElaPushButton::clicked, this, &VideoEffectsTab::openPipCompositorStudio);
 
-    m_pipButton = createCardButton(m_pipCard);
+    m_pipButton = new ElaPushButton(m_pipCard);
+    m_pipButton->setFixedHeight(36);
+    m_pipButton->setMinimumWidth(140);
     connect(m_pipButton, &ElaPushButton::clicked, this, &VideoEffectsTab::pip);
 
     auto *pipBtnRow = new QHBoxLayout();
     pipBtnRow->addWidget(m_openPipStudioBtn);
+    pipBtnRow->addStretch();
     pipBtnRow->addWidget(m_pipButton);
     qobject_cast<QVBoxLayout *>(m_pipCard->layout())->addLayout(pipBtnRow);
 
@@ -214,11 +217,14 @@ void VideoEffectsTab::initSubtitleCard()
     m_openSubStudioBtn->setFixedHeight(36);
     connect(m_openSubStudioBtn, &ElaPushButton::clicked, this, &VideoEffectsTab::openSubtitleStudio);
 
-    m_subButton = createCardButton(m_subCard);
+    m_subButton = new ElaPushButton(m_subCard);
+    m_subButton->setFixedHeight(36);
+    m_subButton->setMinimumWidth(140);
     connect(m_subButton, &ElaPushButton::clicked, this, &VideoEffectsTab::subtitleMux);
 
     auto *subBtnRow = new QHBoxLayout();
     subBtnRow->addWidget(m_openSubStudioBtn);
+    subBtnRow->addStretch();
     subBtnRow->addWidget(m_subButton);
     qobject_cast<QVBoxLayout *>(m_subCard->layout())->addLayout(subBtnRow);
 
@@ -318,6 +324,7 @@ void VideoEffectsTab::openFilterStudioDialog()
     }
     m_filterDialog = new FilterStudioDialog(m_locator, m_probeService, m_queue, this);
     m_filterDialog->setAttribute(Qt::WA_DeleteOnClose);
+    m_filterDialog->setApplyToConvertVisible(false);
     if (!m_inputFile.isEmpty()) {
         m_filterDialog->loadFile(m_inputFile);
     }
@@ -504,4 +511,8 @@ void VideoEffectsTab::retranslateUi()
     m_pipQualityCaption->setText(trId("convert.quality") + QStringLiteral(":"));
     m_openPipStudioBtn->setText(trId("video.pip.openStudio"));
     m_pipButton->setText(trId("convert.addToQueue"));
+
+    if (m_filterDialog) m_filterDialog->retranslateUi();
+    if (m_subDialog) m_subDialog->retranslateUi();
+    if (m_pipDialog) m_pipDialog->retranslateUi();
 }

@@ -321,8 +321,17 @@ LosslessCutDialog::LosslessCutDialog(FFmpegLocator *locator, MediaProbeService *
 
     m_probeProcess = new QProcess(this);
     connect(m_probeProcess, &QProcess::finished, this, &LosslessCutDialog::onKeyframeProbeFinished);
+    connect(m_probeProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
+        m_detectKeyframesBtn->setEnabled(true);
+        m_keyframes.clear();
+        m_prevKeyframeBtn->setEnabled(false);
+        m_nextKeyframeBtn->setEnabled(false);
+        m_snapInBtn->setEnabled(false);
+        m_snapOutBtn->setEnabled(false);
+        m_keyframeStatusLabel->setText(trId("cut.keyframe.detectFailed"));
+    });
 
-    refreshSegmentsTable();
+    retranslateUi();
 }
 
 LosslessCutDialog::~LosslessCutDialog()

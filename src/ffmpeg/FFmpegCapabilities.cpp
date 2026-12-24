@@ -207,15 +207,22 @@ QString FFmpegCapabilities::primaryHwDeviceName() const
 
 QString FFmpegCapabilities::bestHwEncoder(const QString &baseCodec) const
 {
-    const QString lower = baseCodec.toLower();
+    const QString lower = baseCodec.trimmed().toLower();
+    if (lower.isEmpty() || lower == QLatin1String("copy")) {
+        return QString();
+    }
     const bool isHevc = lower.contains(QLatin1String("265")) || lower.contains(QLatin1String("hevc"));
     const bool isAv1 = lower.contains(QLatin1String("av1"));
+    const bool isH264 = lower.contains(QLatin1String("264")) || lower.contains(QLatin1String("avc"));
+    if (!isHevc && !isAv1 && !isH264) {
+        return QString();
+    }
 
     for (const auto &dev : m_hwDevices) {
         for (const QString &enc : dev.supportedEncoders) {
             if (isAv1 && enc.startsWith(QLatin1String("av1_"))) return enc;
             if (isHevc && enc.startsWith(QLatin1String("hevc_"))) return enc;
-            if (!isHevc && !isAv1 && enc.startsWith(QLatin1String("h264_"))) return enc;
+            if (isH264 && enc.startsWith(QLatin1String("h264_"))) return enc;
         }
     }
     return QString();
@@ -223,11 +230,12 @@ QString FFmpegCapabilities::bestHwEncoder(const QString &baseCodec) const
 
 QString FFmpegCapabilities::recommendedHwAccelForEncoder(const QString &encoder) const
 {
-    if (encoder.contains(QLatin1String("nvenc"))) return QStringLiteral("cuda");
-    if (encoder.contains(QLatin1String("qsv"))) return QStringLiteral("qsv");
-    if (encoder.contains(QLatin1String("amf"))) return QStringLiteral("d3d11va");
-    if (encoder.contains(QLatin1String("vaapi"))) return QStringLiteral("vaapi");
-    if (encoder.contains(QLatin1String("videotoolbox"))) return QStringLiteral("videotoolbox");
+    const QString lower = encoder.toLower();
+    if (lower.contains(QLatin1String("nvenc"))) return QStringLiteral("cuda");
+    if (lower.contains(QLatin1String("qsv"))) return QStringLiteral("qsv");
+    if (lower.contains(QLatin1String("amf"))) return QStringLiteral("d3d11va");
+    if (lower.contains(QLatin1String("vaapi"))) return QStringLiteral("vaapi");
+    if (lower.contains(QLatin1String("videotoolbox"))) return QStringLiteral("videotoolbox");
     return QStringLiteral("auto");
 }
 
@@ -272,12 +280,13 @@ QStringList FFmpegCapabilities::filterEncoders(const QStringList &candidates) co
 
     QStringList available;
     for (const QString &candidate : candidates) {
-        if (!m_encoders.contains(candidate)) {
+        const QString lower = candidate.toLower();
+        if (!m_encoders.contains(lower)) {
             continue;
         }
-        if (isHwEncoderToken(candidate)) {
+        if (isHwEncoderToken(lower)) {
             // Only present hardware encoders if probed operational on this system
-            if (m_verifiedHwEncoders.contains(candidate)) {
+            if (m_verifiedHwEncoders.contains(lower)) {
                 available.append(candidate);
             }
         } else {

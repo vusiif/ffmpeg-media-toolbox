@@ -47,10 +47,6 @@
         <source>home.queue.view</source>
         <translation>查看任务队列</translation>
     </message>
-    <message id="home.queue.running">
-        <source>home.queue.running</source>
-        <translation>运行中</translation>
-    </message>
     <message id="home.queue.idle">
         <source>home.queue.idle</source>
         <translation>暂无运行中任务</translation>
@@ -207,10 +203,6 @@
         <source>convert.targetSize</source>
         <translation>目标体积</translation>
     </message>
-    <message id="convert.start">
-        <source>convert.start</source>
-        <translation>开始转换</translation>
-    </message>
     <message id="convert.addToQueue">
         <source>convert.addToQueue</source>
         <translation>加入队列</translation>
@@ -307,17 +299,9 @@
         <source>queue.retry</source>
         <translation>重试</translation>
     </message>
-    <message id="common.ok">
-        <source>common.ok</source>
-        <translation>确定</translation>
-    </message>
     <message id="common.cancel">
         <source>common.cancel</source>
         <translation>取消</translation>
-    </message>
-    <message id="common.apply">
-        <source>common.apply</source>
-        <translation>应用</translation>
     </message>
     <message id="common.close">
         <source>common.close</source>
@@ -334,10 +318,6 @@
     <message id="common.copy">
         <source>common.copy</source>
         <translation>复制</translation>
-    </message>
-    <message id="common.paste">
-        <source>common.paste</source>
-        <translation>粘贴</translation>
     </message>
     <message id="common.delete">
         <source>common.delete</source>
@@ -662,10 +642,6 @@
     <message id="video.audio">
         <source>video.audio</source>
         <translation>提取音频</translation>
-    </message>
-    <message id="video.audio.bitrate">
-        <source>video.audio.bitrate</source>
-        <translation>码率 (kbps)</translation>
     </message>
     <message id="video.mute">
         <source>video.mute</source>
@@ -1027,29 +1003,13 @@
         <source>batch.removeSelected</source>
         <translation>移除选中</translation>
     </message>
-    <message id="batch.count">
-        <source>batch.count</source>
-        <translation>已选择 %1 个文件</translation>
-    </message>
     <message id="nav.repair">
         <source>nav.repair</source>
         <translation>视频修复</translation>
     </message>
-    <message id="player.play">
-        <source>player.play</source>
-        <translation>播放</translation>
-    </message>
-    <message id="player.pause">
-        <source>player.pause</source>
-        <translation>暂停</translation>
-    </message>
     <message id="player.stop">
         <source>player.stop</source>
         <translation>停止</translation>
-    </message>
-    <message id="player.autoSkip">
-        <source>player.autoSkip</source>
-        <translation>自动跳过损坏片段</translation>
     </message>
     <message id="player.noMediaPlaceholder">
         <source>player.noMediaPlaceholder</source>
@@ -1199,18 +1159,6 @@
         <source>repair.untrunc.start</source>
         <translation>开始缝合重建</translation>
     </message>
-    <message id="repair.untruncNotFound">
-        <source>repair.untruncNotFound</source>
-        <translation>未找到 Untrunc 可执行文件！</translation>
-    </message>
-    <message id="repair.errorSelectBoth">
-        <source>repair.errorSelectBoth</source>
-        <translation>请同时选择损坏视频和参考视频。</translation>
-    </message>
-    <message id="repair.repairing">
-        <source>repair.repairing</source>
-        <translation>正在重建视频结构...</translation>
-    </message>
     <message id="repair.repairingPct">
         <source>repair.repairingPct</source>
         <translation>正在重建视频结构... %1%</translation>
@@ -1238,10 +1186,6 @@
     <message id="repair.console">
         <source>repair.console</source>
         <translation>执行日志控制台</translation>
-    </message>
-    <message id="repair.browse">
-        <source>repair.browse</source>
-        <translation>选择视频</translation>
     </message>
     <message id="repair.clearConsole">
         <source>repair.clearConsole</source>
@@ -1283,14 +1227,6 @@
         <source>preset.scenario.audioFlac</source>
         <translation>纯音频无损 (FLAC)</translation>
     </message>
-    <message id="queue.error.interrupted">
-        <source>queue.error.interrupted</source>
-        <translation>程序退出，任务中断</translation>
-    </message>
-    <message id="batch.pipeline.toggle">
-        <source>batch.pipeline.toggle</source>
-        <translation>启用自定义多步流水线 (裁剪/缩放/水印/音频)</translation>
-    </message>
     <message id="batch.pipeline.template">
         <source>batch.pipeline.template</source>
         <translation>流水线模板</translation>
@@ -1302,42 +1238,6 @@
     <message id="batch.pipeline.templatePrompt">
         <source>batch.pipeline.templatePrompt</source>
         <translation>请输入流水线模板名称</translation>
-    </message>
-    <message id="batch.pipeline.trim">
-        <source>batch.pipeline.trim</source>
-        <translation>步骤 1: 片段截取 (Trim)</translation>
-    </message>
-    <message id="batch.pipeline.crop">
-        <source>batch.pipeline.crop</source>
-        <translation>步骤 2: 画面裁剪 (Crop)</translation>
-    </message>
-    <message id="batch.pipeline.scale">
-        <source>batch.pipeline.scale</source>
-        <translation>步骤 3: 分辨率调整 (Scale)</translation>
-    </message>
-    <message id="batch.pipeline.fps">
-        <source>batch.pipeline.fps</source>
-        <translation>步骤 4: 帧率控制 (FPS)</translation>
-    </message>
-    <message id="batch.pipeline.watermark">
-        <source>batch.pipeline.watermark</source>
-        <translation>步骤 5: 画面水印 (Watermark)</translation>
-    </message>
-    <message id="batch.pipeline.selectWatermark">
-        <source>batch.pipeline.selectWatermark</source>
-        <translation>选择水印图片</translation>
-    </message>
-    <message id="batch.pipeline.audio">
-        <source>batch.pipeline.audio</source>
-        <translation>步骤 6: 音频增强与调节</translation>
-    </message>
-    <message id="batch.pipeline.loudnorm">
-        <source>batch.pipeline.loudnorm</source>
-        <translation>智能响度均衡 (EBU R128)</translation>
-    </message>
-    <message id="batch.pipeline.mute">
-        <source>batch.pipeline.mute</source>
-        <translation>消除音频 (静音)</translation>
     </message>
     <message id="pipeline.template.shorts">
         <source>pipeline.template.shorts</source>
@@ -1498,10 +1398,6 @@
     <message id="convert.losslessCut">
         <source>convert.losslessCut</source>
         <translation>极速无损剪辑</translation>
-    </message>
-    <message id="cut.action.openStudio">
-        <source>cut.action.openStudio</source>
-        <translation>🚀 打开无损剪辑工作台</translation>
     </message>
     <message id="cut.dialog.title">
         <source>cut.dialog.title</source>
@@ -1666,10 +1562,6 @@
     <message id="convert.filterStudio">
         <source>convert.filterStudio</source>
         <translation>滤镜与调色</translation>
-    </message>
-    <message id="convert.adv.openStudio">
-        <source>convert.adv.openStudio</source>
-        <translation>🎨 打开调色与特效工作台...</translation>
     </message>
     <message id="filter.dialog.title">
         <source>filter.dialog.title</source>
@@ -1983,17 +1875,9 @@
         <source>batch.watcher.title</source>
         <translation>监视文件夹自动转码</translation>
     </message>
-    <message id="batch.watcher.watchDir">
-        <source>batch.watcher.watchDir</source>
-        <translation>监听源目录</translation>
-    </message>
     <message id="batch.watcher.selectDir">
         <source>batch.watcher.selectDir</source>
         <translation>选择要监听的源目录</translation>
-    </message>
-    <message id="batch.watcher.selectDirHint">
-        <source>batch.watcher.selectDirHint</source>
-        <translation>请选择或输入要实时监听的文件夹路径...</translation>
     </message>
     <message id="batch.watcher.invalidDir">
         <source>batch.watcher.invalidDir</source>
@@ -2531,137 +2415,9 @@
         <source>audiotag.title</source>
         <translation>音频标签编辑与批量提取工坊</translation>
     </message>
-    <message id="audiotag.subtitle">
-        <source>audiotag.subtitle</source>
-        <translation>批量从视频/音频提取音乐，支持 ID3v2 标签编辑、封面注入与无损/高品质格式转换</translation>
-    </message>
     <message id="audiotag.addFiles">
         <source>audiotag.addFiles</source>
         <translation>添加文件...</translation>
-    </message>
-    <message id="audiotag.clearFiles">
-        <source>audiotag.clearFiles</source>
-        <translation>清空列表</translation>
-    </message>
-    <message id="audiotag.guessTags">
-        <source>audiotag.guessTags</source>
-        <translation>从文件名猜测标签</translation>
-    </message>
-    <message id="audiotag.col.name">
-        <source>audiotag.col.name</source>
-        <translation>文件名</translation>
-    </message>
-    <message id="audiotag.col.title">
-        <source>audiotag.col.title</source>
-        <translation>标题 (Title)</translation>
-    </message>
-    <message id="audiotag.col.artist">
-        <source>audiotag.col.artist</source>
-        <translation>艺术家 (Artist)</translation>
-    </message>
-    <message id="audiotag.col.album">
-        <source>audiotag.col.album</source>
-        <translation>专辑 (Album)</translation>
-    </message>
-    <message id="audiotag.col.year">
-        <source>audiotag.col.year</source>
-        <translation>年份 (Year)</translation>
-    </message>
-    <message id="audiotag.col.cover">
-        <source>audiotag.col.cover</source>
-        <translation>封面状态</translation>
-    </message>
-    <message id="audiotag.cover.has">
-        <source>audiotag.cover.has</source>
-        <translation>已嵌入</translation>
-    </message>
-    <message id="audiotag.cover.none">
-        <source>audiotag.cover.none</source>
-        <translation>无封面</translation>
-    </message>
-    <message id="audiotag.cover.title">
-        <source>audiotag.cover.title</source>
-        <translation>专辑封面 (Cover Art)</translation>
-    </message>
-    <message id="audiotag.cover.select">
-        <source>audiotag.cover.select</source>
-        <translation>选择封面图片...</translation>
-    </message>
-    <message id="audiotag.cover.clear">
-        <source>audiotag.cover.clear</source>
-        <translation>清除</translation>
-    </message>
-    <message id="audiotag.cover.embedCheck">
-        <source>audiotag.cover.embedCheck</source>
-        <translation>导出时嵌入封面</translation>
-    </message>
-    <message id="audiotag.edit.title">
-        <source>audiotag.edit.title</source>
-        <translation>元数据标签 (ID3 Tags)</translation>
-    </message>
-    <message id="audiotag.tag.title">
-        <source>audiotag.tag.title</source>
-        <translation>歌曲标题:</translation>
-    </message>
-    <message id="audiotag.tag.artist">
-        <source>audiotag.tag.artist</source>
-        <translation>艺术家:</translation>
-    </message>
-    <message id="audiotag.tag.album">
-        <source>audiotag.tag.album</source>
-        <translation>专辑名称:</translation>
-    </message>
-    <message id="audiotag.tag.genre">
-        <source>audiotag.tag.genre</source>
-        <translation>流派/曲风:</translation>
-    </message>
-    <message id="audiotag.tag.year">
-        <source>audiotag.tag.year</source>
-        <translation>发行年份:</translation>
-    </message>
-    <message id="audiotag.tag.track">
-        <source>audiotag.tag.track</source>
-        <translation>音轨编号:</translation>
-    </message>
-    <message id="audiotag.export.title">
-        <source>audiotag.export.title</source>
-        <translation>输出格式与音质 (Format &amp; Quality)</translation>
-    </message>
-    <message id="audiotag.export.preset">
-        <source>audiotag.export.preset</source>
-        <translation>快捷音质预设:</translation>
-    </message>
-    <message id="audiotag.export.format">
-        <source>audiotag.export.format</source>
-        <translation>音频格式:</translation>
-    </message>
-    <message id="audiotag.export.bitrate">
-        <source>audiotag.export.bitrate</source>
-        <translation>音频码率:</translation>
-    </message>
-    <message id="audiotag.export.samplerate">
-        <source>audiotag.export.samplerate</source>
-        <translation>采样率:</translation>
-    </message>
-    <message id="audiotag.export.channels">
-        <source>audiotag.export.channels</source>
-        <translation>声 道:</translation>
-    </message>
-    <message id="audiotag.action.startBatch">
-        <source>audiotag.action.startBatch</source>
-        <translation>加入批处理队列并开始提取</translation>
-    </message>
-    <message id="audiotag.action.close">
-        <source>audiotag.action.close</source>
-        <translation>关闭</translation>
-    </message>
-    <message id="audiotag.job.name">
-        <source>audiotag.job.name</source>
-        <translation>音频提取 [%1] -&gt; %2</translation>
-    </message>
-    <message id="audiotag.notice.enqueued">
-        <source>audiotag.notice.enqueued</source>
-        <translation>已成功将 %1 个音频提取任务添加至工作队列！</translation>
     </message>
     <message id="cut.export.invalidInput">
         <source>cut.export.invalidInput</source>
@@ -2706,10 +2462,6 @@
     <message id="video.card.bgm">
         <source>video.card.bgm</source>
         <translation>背景音乐与伴奏混音</translation>
-    </message>
-    <message id="video.bgm.selectAudio">
-        <source>video.bgm.selectAudio</source>
-        <translation>音频文件:</translation>
     </message>
     <message id="video.bgm.mode">
         <source>video.bgm.mode</source>
@@ -3158,6 +2910,258 @@
     <message id="video.bgm.musicPath">
         <source>video.bgm.musicPath</source>
         <translation>选择音频文件</translation>
+    </message>
+    <message id="magick.engine">
+        <source>magick.engine</source>
+        <translation>ImageMagick 引擎</translation>
+    </message>
+    <message id="magick.engine.auto">
+        <source>magick.engine.auto</source>
+        <translation>自动（优先 ImageMagick）</translation>
+    </message>
+    <message id="magick.engine.imagemagick">
+        <source>magick.engine.imagemagick</source>
+        <translation>ImageMagick</translation>
+    </message>
+    <message id="magick.engine.ffmpeg">
+        <source>magick.engine.ffmpeg</source>
+        <translation>FFmpeg（内置）</translation>
+    </message>
+    <message id="magick.status.ready">
+        <source>magick.status.ready</source>
+        <translation>已就绪</translation>
+    </message>
+    <message id="magick.status.notFound">
+        <source>magick.status.notFound</source>
+        <translation>未检测到</translation>
+    </message>
+    <message id="magick.notFound">
+        <source>magick.notFound</source>
+        <translation>未检测到 ImageMagick，请先安装或在“设置”中指定 magick.exe 路径。</translation>
+    </message>
+    <message id="settings.magick.title">
+        <source>settings.magick.title</source>
+        <translation>ImageMagick 引擎（可选）</translation>
+    </message>
+    <message id="settings.magick.path">
+        <source>settings.magick.path</source>
+        <translation>可执行文件路径</translation>
+    </message>
+    <message id="settings.magick.version">
+        <source>settings.magick.version</source>
+        <translation>版本</translation>
+    </message>
+    <message id="settings.magick.browse">
+        <source>settings.magick.browse</source>
+        <translation>浏览 magick.exe</translation>
+    </message>
+    <message id="settings.magick.reset">
+        <source>settings.magick.reset</source>
+        <translation>恢复自动检测</translation>
+    </message>
+    <message id="home.magick.ready">
+        <source>home.magick.ready</source>
+        <translation>已就绪</translation>
+    </message>
+    <message id="home.magick.missing">
+        <source>home.magick.missing</source>
+        <translation>未安装（可选，用于增强图像工具）</translation>
+    </message>
+    <message id="image.tab.convert">
+        <source>image.tab.convert</source>
+        <translation>格式转换</translation>
+    </message>
+    <message id="image.tab.batch">
+        <source>image.tab.batch</source>
+        <translation>批量处理</translation>
+    </message>
+    <message id="image.tab.effects">
+        <source>image.tab.effects</source>
+        <translation>特效与水印</translation>
+    </message>
+    <message id="image.tab.tools">
+        <source>image.tab.tools</source>
+        <translation>ICO 与 PDF 工具</translation>
+    </message>
+    <message id="image.engine.label">
+        <source>image.engine.label</source>
+        <translation>处理引擎</translation>
+    </message>
+    <message id="image.dropHint">
+        <source>image.dropHint</source>
+        <translation>拖放图片到此处，或点击“选择文件”</translation>
+    </message>
+    <message id="image.keepAspect">
+        <source>image.keepAspect</source>
+        <translation>保持宽高比</translation>
+    </message>
+    <message id="image.stripExif">
+        <source>image.stripExif</source>
+        <translation>移除 EXIF 元数据</translation>
+    </message>
+    <message id="image.autoTrim">
+        <source>image.autoTrim</source>
+        <translation>自动裁边</translation>
+    </message>
+    <message id="image.autoOrient">
+        <source>image.autoOrient</source>
+        <translation>自动旋转校正</translation>
+    </message>
+    <message id="image.targetSizeKb">
+        <source>image.targetSizeKb</source>
+        <translation>目标体积 (KB)</translation>
+    </message>
+    <message id="image.background">
+        <source>image.background</source>
+        <translation>背景色</translation>
+    </message>
+    <message id="image.selectFiles">
+        <source>image.selectFiles</source>
+        <translation>选择文件</translation>
+    </message>
+    <message id="image.selectOutputDir">
+        <source>image.selectOutputDir</source>
+        <translation>选择输出目录</translation>
+    </message>
+    <message id="image.clearList">
+        <source>image.clearList</source>
+        <translation>清空列表</translation>
+    </message>
+    <message id="image.batch.start">
+        <source>image.batch.start</source>
+        <translation>开始批量处理</translation>
+    </message>
+    <message id="image.batch.count">
+        <source>image.batch.count</source>
+        <translation>已选择 %1 张图片</translation>
+    </message>
+    <message id="image.batch.maxDim">
+        <source>image.batch.maxDim</source>
+        <translation>最大边长 (px)</translation>
+    </message>
+    <message id="image.batch.outputDir">
+        <source>image.batch.outputDir</source>
+        <translation>输出目录</translation>
+    </message>
+    <message id="image.effects.watermarkText">
+        <source>image.effects.watermarkText</source>
+        <translation>水印文字</translation>
+    </message>
+    <message id="image.effects.watermarkImage">
+        <source>image.effects.watermarkImage</source>
+        <translation>水印图片</translation>
+    </message>
+    <message id="image.effects.watermarkPos">
+        <source>image.effects.watermarkPos</source>
+        <translation>水印位置</translation>
+    </message>
+    <message id="image.effects.watermarkOpacity">
+        <source>image.effects.watermarkOpacity</source>
+        <translation>不透明度 (%)</translation>
+    </message>
+    <message id="image.effects.roundedRadius">
+        <source>image.effects.roundedRadius</source>
+        <translation>圆角半径 (px)</translation>
+    </message>
+    <message id="image.effects.borderWidth">
+        <source>image.effects.borderWidth</source>
+        <translation>边框宽度 (px)</translation>
+    </message>
+    <message id="image.effects.borderColor">
+        <source>image.effects.borderColor</source>
+        <translation>边框颜色</translation>
+    </message>
+    <message id="image.effects.brightness">
+        <source>image.effects.brightness</source>
+        <translation>亮度</translation>
+    </message>
+    <message id="image.effects.saturation">
+        <source>image.effects.saturation</source>
+        <translation>饱和度</translation>
+    </message>
+    <message id="image.effects.sharpen">
+        <source>image.effects.sharpen</source>
+        <translation>锐化</translation>
+    </message>
+    <message id="image.effects.grayscale">
+        <source>image.effects.grayscale</source>
+        <translation>灰度</translation>
+    </message>
+    <message id="image.effects.autoLevel">
+        <source>image.effects.autoLevel</source>
+        <translation>自动色阶</translation>
+    </message>
+    <message id="image.effects.apply">
+        <source>image.effects.apply</source>
+        <translation>应用特效</translation>
+    </message>
+    <message id="image.tools.icoTitle">
+        <source>image.tools.icoTitle</source>
+        <translation>多尺寸 ICO 图标生成</translation>
+    </message>
+    <message id="image.tools.icoDesc">
+        <source>image.tools.icoDesc</source>
+        <translation>从源图片生成包含多分辨率的 Windows .ico 图标文件。</translation>
+    </message>
+    <message id="image.tools.icoSizes">
+        <source>image.tools.icoSizes</source>
+        <translation>图标尺寸</translation>
+    </message>
+    <message id="image.tools.icoGenerate">
+        <source>image.tools.icoGenerate</source>
+        <translation>生成 ICO</translation>
+    </message>
+    <message id="image.tools.pdfMergeTitle">
+        <source>image.tools.pdfMergeTitle</source>
+        <translation>图片合并为 PDF</translation>
+    </message>
+    <message id="image.tools.pdfMergeDesc">
+        <source>image.tools.pdfMergeDesc</source>
+        <translation>按顺序将多张图片合并为单个 PDF 文档。</translation>
+    </message>
+    <message id="image.tools.pdfMergeRun">
+        <source>image.tools.pdfMergeRun</source>
+        <translation>合并为 PDF</translation>
+    </message>
+    <message id="image.tools.pdfExtractTitle">
+        <source>image.tools.pdfExtractTitle</source>
+        <translation>提取 PDF 页面为图片</translation>
+    </message>
+    <message id="image.tools.pdfExtractDesc">
+        <source>image.tools.pdfExtractDesc</source>
+        <translation>按指定 DPI 将 PDF 页面渲染导出为独立图片。</translation>
+    </message>
+    <message id="image.tools.pdfExtractRun">
+        <source>image.tools.pdfExtractRun</source>
+        <translation>提取页面</translation>
+    </message>
+    <message id="image.tools.dpi">
+        <source>image.tools.dpi</source>
+        <translation>DPI</translation>
+    </message>
+    <message id="image.tools.selectPdf">
+        <source>image.tools.selectPdf</source>
+        <translation>选择 PDF</translation>
+    </message>
+    <message id="image.tools.pdfFormat">
+        <source>image.tools.pdfFormat</source>
+        <translation>输出格式</translation>
+    </message>
+    <message id="image.notice.enqueued">
+        <source>image.notice.enqueued</source>
+        <translation>任务已加入队列。</translation>
+    </message>
+    <message id="image.notice.selectInput">
+        <source>image.notice.selectInput</source>
+        <translation>请先选择输入文件。</translation>
+    </message>
+    <message id="image.notice.magickRequired">
+        <source>image.notice.magickRequired</source>
+        <translation>此功能需要 ImageMagick，请先安装或在“设置”中配置 magick.exe。</translation>
+    </message>
+    <message id="join.engine">
+        <source>join.engine</source>
+        <translation>拼接引擎</translation>
     </message>
 </context>
 </TS>

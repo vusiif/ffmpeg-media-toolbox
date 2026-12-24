@@ -68,6 +68,8 @@ private slots:
 private:
     void setState(State newState);
     void parseProgressLine(const QString &line);
+    void processStderrLine(const QString &line);
+    void flushBuffers();
 
     const FFmpegLocator *m_locator = nullptr;
     QProcess *m_process = nullptr;
@@ -78,8 +80,11 @@ private:
     QString m_lastError;
     double m_totalDuration = 0.0;
     double m_progress = 0.0;
-    QString m_stdoutBuffer;
-    QString m_stderrBuffer;
+    bool m_outputExistedBefore = false;
+    qint64 m_outputMtimeBeforeMs = 0;
+    qint64 m_outputSizeBefore = 0;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_stderrBuffer;
 
     friend class tst_MediaSalvageEngine;
 };

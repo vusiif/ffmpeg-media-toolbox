@@ -195,9 +195,10 @@ void VideoAudioTab::applyBgm()
     const QString outName = OutputNaming::build(m_inputFile, QStringLiteral("{name}_bgm.{format}"), formatExt);
 
     const int mode = m_bgmMode->currentIndex();
+    const bool hasSourceAudio = !m_mediaInfo.audioStreams.isEmpty();
     QStringList args;
-    if (mode == 0) {
-        // Mode 0: Replace original audio with BGM
+    if (mode == 0 || !hasSourceAudio) {
+        // Replace original audio (or fallback when source has no audio track)
         args << QStringLiteral("-i") << m_inputFile
              << QStringLiteral("-i") << bgmFile
              << QStringLiteral("-map") << QStringLiteral("0:v:0")
@@ -242,7 +243,7 @@ void VideoAudioTab::applyAudioSync()
     }
     if (offsetSec > 0.001) {
         const int ms = static_cast<int>(std::round(offsetSec * 1000.0));
-        filters << QStringLiteral("adelay=%1|%1").arg(ms);
+        filters << QStringLiteral("adelay=%1:all=1").arg(ms);
     } else if (offsetSec < -0.001) {
         const double adv = -offsetSec;
         filters << QStringLiteral("atrim=start=%1,asetpts=PTS-STARTPTS").arg(adv, 0, 'f', 3);

@@ -228,6 +228,14 @@ GifStudioDialog::GifStudioDialog(JobQueue *queue, FFmpegLocator *locator, QWidge
             this, &GifStudioDialog::onDirectionChanged);
     geomForm->addRow(new ElaText(trId("animation.direction") + QStringLiteral(":"), geomCard), m_directionCombo);
 
+    m_loopSpin = new ElaSpinBox(geomCard);
+    m_loopSpin->setRange(-1, 100);
+    m_loopSpin->setValue(0);
+    m_loopSpin->setSpecialValueText(trId("animation.loop.infinite"));
+    connect(m_loopSpin, QOverload<int>::of(&ElaSpinBox::valueChanged),
+            this, &GifStudioDialog::onLoopCountChanged);
+    geomForm->addRow(new ElaText(trId("animation.loopCount") + QStringLiteral(":"), geomCard), m_loopSpin);
+
     rightLayout->addWidget(geomCard);
 
     // Card 3: GIF Palette & Dither
@@ -268,14 +276,6 @@ GifStudioDialog::GifStudioDialog(JobQueue *queue, FFmpegLocator *locator, QWidge
     connect(m_statsModeCombo, QOverload<int>::of(&ElaComboBox::currentIndexChanged),
             this, &GifStudioDialog::onStatsModeChanged);
     palForm->addRow(new ElaText(trId("animation.statsMode") + QStringLiteral(":"), m_gifPaletteWidget), m_statsModeCombo);
-
-    m_loopSpin = new ElaSpinBox(m_gifPaletteWidget);
-    m_loopSpin->setRange(-1, 100);
-    m_loopSpin->setValue(0);
-    m_loopSpin->setSpecialValueText(trId("animation.loop.infinite"));
-    connect(m_loopSpin, QOverload<int>::of(&ElaSpinBox::valueChanged),
-            this, &GifStudioDialog::onLoopCountChanged);
-    palForm->addRow(new ElaText(trId("animation.loopCount") + QStringLiteral(":"), m_gifPaletteWidget), m_loopSpin);
 
     rightLayout->addWidget(m_gifPaletteWidget);
 
@@ -495,7 +495,14 @@ void GifStudioDialog::onResolutionPresetChanged(int /*index*/)
 {
     const int val = m_resPresetCombo->currentData().toInt();
     if (val > 0) {
+        m_widthSpin->setEnabled(true);
         m_widthSpin->setValue(val);
+        m_config.width = val;
+    } else {
+        // Original aspect / native resolution (-1)
+        m_widthSpin->setEnabled(false);
+        m_config.width = -1;
+        updateEstimateBanner();
     }
 }
 
@@ -596,7 +603,21 @@ void GifStudioDialog::onCopyCommand()
     const QStringList args = Animation::AnimatedImageEngine::buildCommand(m_videoPath, output, m_config);
 
     const QString ffmpegPath = m_locator ? m_locator->ffmpegPath() : QStringLiteral("ffmpeg");
-    const QString fullCmd = ffmpegPath + QStringLiteral(" ") + args.join(QStringLiteral(" "));
+    auto quoteArg = [](const QString &arg) -> QString {
+        if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('"'))) {
+            QString escaped = arg;
+            escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+            return QStringLiteral("\"%1\"").arg(escaped);
+        }
+        return arg;
+    };
+    QStringList parts;
+    parts.reserve(args.size() + 1);
+    parts << quoteArg(ffmpegPath);
+    for (const QString &a : args) {
+        parts << quoteArg(a);
+    }
+    const QString fullCmd = parts.join(QLatin1Char(' '));
 
     QGuiApplication::clipboard()->setText(fullCmd);
     QMessageBox::information(this, trId("common.success"), trId("animation.cmdCopiedNotice"));

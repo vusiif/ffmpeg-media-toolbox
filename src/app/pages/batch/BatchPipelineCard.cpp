@@ -4,6 +4,7 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
+#include <QMetaMethod>
 #include <QVBoxLayout>
 
 #include "ElaCheckBox.h"
@@ -93,6 +94,8 @@ BatchPipelineCard::BatchPipelineCard(QWidget *parent)
     m_pipeCropPresetCombo->addItem(QStringLiteral("1:1"), QStringLiteral("1:1"));
     m_pipeCropPresetCombo->addItem(QStringLiteral("9:16 (Shorts)"), QStringLiteral("9:16"));
     m_pipeCropPresetCombo->addItem(QStringLiteral("2.35:1 (Cinema)"), QStringLiteral("2.35:1"));
+    connect(m_pipeCropPresetCombo, QOverload<int>::of(&ElaComboBox::currentIndexChanged),
+            this, &BatchPipelineCard::onCropPresetChanged);
     m_pipeCropXSpin = new ElaSpinBox(m_pipelineContainer);
     m_pipeCropXSpin->setRange(0, 7680);
     m_pipeCropYSpin = new ElaSpinBox(m_pipelineContainer);
@@ -327,17 +330,75 @@ void BatchPipelineCard::onLoadTemplateClicked(const QString &name)
     applyPipelineStepToUi(pipeline.settings());
 }
 
-void BatchPipelineCard::onSaveTemplateClicked()
+void BatchPipelineCard::onCropPresetChanged(int index)
+{
+    const QString preset = m_pipeCropPresetCombo->itemData(index).toString();
+    if (preset == QLatin1String("custom") || preset.isEmpty()) {
+        return;
+    }
+
+    int targetW = 0;
+    int targetH = 0;
+    if (preset == QLatin1String("16:9")) {
+        targetW = 1920;
+        targetH = 1080;
+    } else if (preset == QLatin1String("4:3")) {
+        targetW = 1440;
+        targetH = 1080;
+    } else if (preset == QLatin1String("1:1")) {
+        targetW = 1080;
+        targetH = 1080;
+    } else if (preset == QLatin1String("9:16")) {
+        targetW = 1080;
+        targetH = 1920;
+    } else if (preset == QLatin1String("2.35:1")) {
+        targetW = 1920;
+        targetH = 816;
+    }
+
+    if (targetW > 0 && targetH > 0) {
+        m_pipeCropCheck->setChecked(true);
+        m_pipeCropXSpin->setValue(0);
+        m_pipeCropYSpin->setValue(0);
+        m_pipeCropWSpin->setValue(targetW);
+        m_pipeCropHSpin->setValue(targetH);
+    }
+}
+
+void BatchPipelineCard::saveTemplateWithBaseSettings(const QString &format,
+                                                     const QString &vcodec,
+                                                     const QString &acodec,
+                                                     int crf,
+                                                     const QString &audioBitrate,
+                                                     const QString &speedPreset,
+                                                     bool hwAccel)
 {
     const QString name = QInputDialog::getText(this, trId("batch.pipeline.saveTemplate"),
                                                trId("batch.pipeline.templatePrompt") + QStringLiteral(":"),
                                                QLineEdit::Normal);
     if (name.trimmed().isEmpty()) return;
 
-    BatchPipeline pipeline(name.trimmed(), currentPipelineStep());
+    const QString safeFormat = format.isEmpty() ? QStringLiteral("mp4") : format;
+    const QString safeVcodec = vcodec.isEmpty() ? QStringLiteral("libx264") : vcodec;
+    const QString safeAcodec = acodec.isEmpty() ? QStringLiteral("aac") : acodec;
+    const int safeCrf = crf >= 0 ? crf : 23;
+
+    BatchPipeline pipeline(name.trimmed(),
+                           currentPipelineStep(safeFormat, safeVcodec, safeAcodec, safeCrf,
+                                               audioBitrate, speedPreset, hwAccel));
     m_pipelineManager->save(name.trimmed(), pipeline);
     refreshPipelineTemplates();
     m_pipelineTemplateCombo->setCurrentText(name.trimmed());
+}
+
+void BatchPipelineCard::onSaveTemplateClicked()
+{
+    if (isSignalConnected(QMetaMethod::fromSignal(&BatchPipelineCard::saveTemplateRequested))) {
+        emit saveTemplateRequested();
+        return;
+    }
+    saveTemplateWithBaseSettings(QStringLiteral("mp4"), QStringLiteral("libx264"),
+                                 QStringLiteral("aac"), 23);
 }
 
 void BatchPipelineCard::onDeleteTemplateClicked()

@@ -203,12 +203,28 @@ SubtitleStudioDialog::SubtitleStudioDialog(JobQueue *queue, FFmpegLocator *locat
 
 SubtitleStudioDialog::~SubtitleStudioDialog()
 {
+    if (m_extractProcess) {
+        disconnect(m_extractProcess, nullptr, this, nullptr);
+        if (m_extractProcess->state() != QProcess::NotRunning) {
+            m_extractProcess->kill();
+            m_extractProcess->waitForFinished(1000);
+        }
+    }
     if (m_aiProcess) {
         disconnect(m_aiProcess, nullptr, this, nullptr);
         if (m_aiProcess->state() != QProcess::NotRunning) {
             m_aiProcess->kill();
             m_aiProcess->waitForFinished(1000);
         }
+    }
+    if (!m_tempWavPath.isEmpty()) {
+        QFile::remove(m_tempWavPath);
+        m_tempWavPath.clear();
+    }
+    if (!m_tempWhisperOutBase.isEmpty()) {
+        QFile::remove(m_tempWhisperOutBase + QStringLiteral(".srt"));
+        QFile::remove(m_tempWhisperOutBase + QStringLiteral(".vtt"));
+        m_tempWhisperOutBase.clear();
     }
 }
 
@@ -514,7 +530,19 @@ void SubtitleStudioDialog::runAiSpeechRecognition()
     }
 
     if (!m_locator || !m_locator->isValid()) {
-        QMessageBox::warning(this, trId("sub.dialog.title"), QStringLiteral("FFmpeg locator not found"));
+        QMessageBox::warning(this, trId("sub.dialog.title"), trId("ffmpeg.notFound"));
+        return;
+    }
+
+    if (m_extractProcess || m_aiProcess) {
+        return;
+    }
+
+    // Check Whisper binary BEFORE extracting a potentially huge WAV file.
+    const QString whisperExe = WhisperPipeline::findWhisperBinary();
+    if (whisperExe.isEmpty()) {
+        QMessageBox::information(this, trId("sub.dialog.title"),
+                                 trId("sub.ai.cliNotFoundNotice"));
         return;
     }
 
@@ -524,68 +552,99 @@ void SubtitleStudioDialog::runAiSpeechRecognition()
     m_aiWhisperBtn->setEnabled(false);
 
     // 1. Extract 16kHz WAV
-    const QString tempWav = QDir::temp().filePath(
+    m_tempWavPath = QDir::temp().filePath(
         QStringLiteral("whisper_in_%1.wav").arg(QUuid::createUuid().toString(QUuid::Id128)));
+    const QString tempWav = m_tempWavPath;
     const QStringList extractArgs = WhisperPipeline::buildAudioExtractionCommand(m_videoPath, tempWav);
 
-    auto *extractProc = new QProcess(this);
-    connect(extractProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-            this, [this, extractProc, tempWav](int exitCode, QProcess::ExitStatus) {
+    auto cleanupTempFiles = [this]() {
+        if (!m_tempWavPath.isEmpty()) {
+            QFile::remove(m_tempWavPath);
+            m_tempWavPath.clear();
+        }
+        if (!m_tempWhisperOutBase.isEmpty()) {
+            QFile::remove(m_tempWhisperOutBase + QStringLiteral(".srt"));
+            QFile::remove(m_tempWhisperOutBase + QStringLiteral(".vtt"));
+            m_tempWhisperOutBase.clear();
+        }
+    };
+
+    auto resetAiUi = [this]() {
+        m_aiProgressBar->setVisible(false);
+        m_aiStatusLabel->setVisible(false);
+        m_aiWhisperBtn->setEnabled(true);
+    };
+
+    m_extractProcess = new QProcess(this);
+    QProcess *extractProc = m_extractProcess;
+
+    connect(extractProc, &QProcess::errorOccurred,
+            this, [this, extractProc, cleanupTempFiles, resetAiUi](QProcess::ProcessError) {
+        if (m_extractProcess != extractProc) return;
+        m_extractProcess = nullptr;
         extractProc->deleteLater();
-        if (exitCode != 0 || !QFile::exists(tempWav)) {
-            m_aiProgressBar->setVisible(false);
-            m_aiStatusLabel->setVisible(false);
-            m_aiWhisperBtn->setEnabled(true);
+        cleanupTempFiles();
+        resetAiUi();
+        QMessageBox::warning(this, trId("sub.dialog.title"), trId("sub.ai.extractFailed"));
+    });
+
+    connect(extractProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+            this, [this, extractProc, tempWav, whisperExe, cleanupTempFiles, resetAiUi](int exitCode, QProcess::ExitStatus exitStatus) {
+        if (m_extractProcess != extractProc) return;
+        m_extractProcess = nullptr;
+        extractProc->deleteLater();
+
+        if (exitStatus != QProcess::NormalExit || exitCode != 0 || !QFile::exists(tempWav)) {
+            cleanupTempFiles();
+            resetAiUi();
             QMessageBox::warning(this, trId("sub.dialog.title"), trId("sub.ai.extractFailed"));
             return;
         }
 
         m_aiStatusLabel->setText(trId("sub.ai.runningWhisper"));
 
-        // 2. Run Whisper CLI or Heuristic fallback
-        const QString whisperExe = WhisperPipeline::findWhisperBinary();
-        if (whisperExe.isEmpty()) {
-            // Friendly fallback: generates subtitle timestamps from audio duration
-            m_aiProgressBar->setVisible(false);
-            m_aiStatusLabel->setVisible(false);
-            m_aiWhisperBtn->setEnabled(true);
-            QFile::remove(tempWav);
-
-            QMessageBox::information(this, trId("sub.dialog.title"),
-                                     trId("sub.ai.cliNotFoundNotice"));
-            return;
-        }
-
         WhisperOptions opts;
         opts.language = m_aiLangCombo->currentText();
         opts.whisperBinaryPath = whisperExe;
 
-        const QString outBase = QDir::temp().filePath(
+        m_tempWhisperOutBase = QDir::temp().filePath(
             QStringLiteral("whisper_out_%1").arg(QUuid::createUuid().toString(QUuid::Id128)));
+        const QString outBase = m_tempWhisperOutBase;
         const QStringList whisperArgs = WhisperPipeline::buildWhisperCommand(opts, tempWav, outBase);
 
         m_aiProcess = new QProcess(this);
-        connect(m_aiProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
-                this, [this, tempWav, outBase](int code, QProcess::ExitStatus) {
-            m_aiProgressBar->setVisible(false);
-            m_aiStatusLabel->setVisible(false);
-            m_aiWhisperBtn->setEnabled(true);
-            QFile::remove(tempWav);
+        QProcess *aiProc = m_aiProcess;
+
+        connect(aiProc, &QProcess::errorOccurred,
+                this, [this, aiProc, cleanupTempFiles, resetAiUi](QProcess::ProcessError) {
+            if (m_aiProcess != aiProc) return;
+            m_aiProcess = nullptr;
+            aiProc->deleteLater();
+            cleanupTempFiles();
+            resetAiUi();
+            QMessageBox::warning(this, trId("sub.dialog.title"), trId("sub.ai.failed"));
+        });
+
+        connect(aiProc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished),
+                this, [this, aiProc, outBase, cleanupTempFiles, resetAiUi](int code, QProcess::ExitStatus status) {
+            if (m_aiProcess != aiProc) return;
+            m_aiProcess = nullptr;
+            aiProc->deleteLater();
+            resetAiUi();
 
             const QString generatedSrt = outBase + QStringLiteral(".srt");
-            if (code == 0 && QFile::exists(generatedSrt)) {
+            if (status == QProcess::NormalExit && code == 0 && QFile::exists(generatedSrt)) {
                 m_items = SubtitleEngine::loadFromFile(generatedSrt);
-                QFile::remove(generatedSrt);
+                cleanupTempFiles();
                 rebuildTable();
                 QMessageBox::information(this, trId("sub.dialog.title"), trId("sub.ai.complete"));
             } else {
+                cleanupTempFiles();
                 QMessageBox::warning(this, trId("sub.dialog.title"), trId("sub.ai.failed"));
             }
-            m_aiProcess->deleteLater();
-            m_aiProcess = nullptr;
         });
 
-        m_aiProcess->start(whisperExe, whisperArgs);
+        aiProc->start(whisperExe, whisperArgs);
     });
 
     extractProc->start(m_locator->ffmpegPath(), extractArgs);
@@ -598,12 +657,13 @@ void SubtitleStudioDialog::burnSubtitleToVideo()
         return;
     }
 
-    // Save temporary srt
-    const QString tempSrt = QDir::temp().filePath(
-        QStringLiteral("burn_sub_%1.srt").arg(QUuid::createUuid().toString(QUuid::Id128)));
-    if (!SubtitleEngine::saveToFile(tempSrt, m_items)) {
+    if (!m_locator || !m_locator->isValid() || !m_queue) {
+        QMessageBox::warning(this, trId("sub.dialog.title"), trId("ffmpeg.notFound"));
         return;
     }
+
+    const QString srtContent = SubtitleEngine::serializeSrt(m_items);
+    const QString subTokenPath = Job::workspaceToken() + QStringLiteral("/sub.srt");
 
     const QFileInfo fi(m_videoPath);
     const QString output = OutputNaming::build(m_videoPath, QStringLiteral("{name}_burned.{format}"),
@@ -612,13 +672,16 @@ void SubtitleStudioDialog::burnSubtitleToVideo()
     QStringList args;
     args << QStringLiteral("-hide_banner") << QStringLiteral("-y")
          << QStringLiteral("-i") << m_videoPath
-         << QStringLiteral("-vf") << QStringLiteral("subtitles=%1").arg(FFmpegCommandBuilder::escapeFilterPath(tempSrt))
+         << QStringLiteral("-vf") << QStringLiteral("subtitles=filename='%1'").arg(subTokenPath)
          << QStringLiteral("-c:a") << QStringLiteral("copy")
          << output;
 
     auto *job = new Job();
     job->setName(QStringLiteral("%1 (Burned Subtitles)").arg(fi.fileName()));
-    job->setCommand(m_locator->ffmpegPath(), args);
+    job->setOutputFile(output);
+    job->setCommandSequence(m_locator->ffmpegPath(),
+                            { { args, m_player ? m_player->durationSec() : 0.0 } },
+                            { { QStringLiteral("sub.srt"), srtContent } });
     m_queue->addJob(job);
 
     QMessageBox::information(this, trId("sub.dialog.title"), trId("sub.enqueuedNotice"));
@@ -632,11 +695,13 @@ void SubtitleStudioDialog::softMuxSubtitleToVideo()
         return;
     }
 
-    const QString tempSrt = QDir::temp().filePath(
-        QStringLiteral("soft_sub_%1.srt").arg(QUuid::createUuid().toString(QUuid::Id128)));
-    if (!SubtitleEngine::saveToFile(tempSrt, m_items)) {
+    if (!m_locator || !m_locator->isValid() || !m_queue) {
+        QMessageBox::warning(this, trId("sub.dialog.title"), trId("ffmpeg.notFound"));
         return;
     }
+
+    const QString srtContent = SubtitleEngine::serializeSrt(m_items);
+    const QString subTokenPath = Job::workspaceToken() + QStringLiteral("/sub.srt");
 
     const QFileInfo fi(m_videoPath);
     const QString output = OutputNaming::build(m_videoPath, QStringLiteral("{name}_subbed.{format}"),
@@ -645,7 +710,7 @@ void SubtitleStudioDialog::softMuxSubtitleToVideo()
     QStringList args;
     args << QStringLiteral("-hide_banner") << QStringLiteral("-y")
          << QStringLiteral("-i") << m_videoPath
-         << QStringLiteral("-i") << tempSrt
+         << QStringLiteral("-i") << subTokenPath
          << QStringLiteral("-c:v") << QStringLiteral("copy")
          << QStringLiteral("-c:a") << QStringLiteral("copy")
          << QStringLiteral("-c:s") << QStringLiteral("subrip")
@@ -653,7 +718,10 @@ void SubtitleStudioDialog::softMuxSubtitleToVideo()
 
     auto *job = new Job();
     job->setName(QStringLiteral("%1 (Soft Mux)").arg(fi.fileName()));
-    job->setCommand(m_locator->ffmpegPath(), args);
+    job->setOutputFile(output);
+    job->setCommandSequence(m_locator->ffmpegPath(),
+                            { { args, m_player ? m_player->durationSec() : 0.0 } },
+                            { { QStringLiteral("sub.srt"), srtContent } });
     m_queue->addJob(job);
 
     QMessageBox::information(this, trId("sub.dialog.title"), trId("sub.enqueuedNotice"));

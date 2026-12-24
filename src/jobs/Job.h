@@ -10,6 +10,11 @@
 #include <QUuid>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+enum class JobEngine {
+    FFmpeg = 0,
+    ImageMagick = 1
+};
+
 enum class JobType {
     Conversion,
     ImageOperation,
@@ -47,6 +52,7 @@ class Job : public QObject
     Q_OBJECT
     Q_PROPERTY(QUuid id READ id CONSTANT)
     Q_PROPERTY(QString name READ name WRITE setName NOTIFY nameChanged)
+    Q_PROPERTY(JobEngine engine READ engine WRITE setEngine NOTIFY commandChanged)
     Q_PROPERTY(JobType type READ type NOTIFY statusChanged)
     Q_PROPERTY(JobStatus status READ status NOTIFY statusChanged)
     Q_PROPERTY(double progress READ progress NOTIFY progressChanged)
@@ -61,6 +67,7 @@ public:
     QUuid id() const;
     void setId(const QUuid &id);
     QString name() const;
+    JobEngine engine() const;
     JobType type() const;
     JobStatus status() const;
     double progress() const;
@@ -71,6 +78,7 @@ public:
     double totalDuration() const;
 
     void setName(const QString &name);
+    void setEngine(JobEngine engine);
     void setType(JobType type);
     void setStatus(JobStatus status);
     void setProgress(double progress);
@@ -125,6 +133,7 @@ signals:
 private:
     QUuid m_id;
     QString m_name;
+    JobEngine m_engine = JobEngine::FFmpeg;
     JobType m_type = JobType::Conversion;
     JobStatus m_status = JobStatus::Pending;
     JobPriority m_priority = JobPriority::Normal;

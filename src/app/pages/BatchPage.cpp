@@ -8,6 +8,7 @@
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPainter>
+#include <QSet>
 #include <QStyleOption>
 #include <QVBoxLayout>
 
@@ -110,6 +111,13 @@ BatchPage::BatchPage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
             this, &BatchPage::updateQueueButtonText);
     connect(m_pipelineCard, &BatchPipelineCard::baseSettingsChanged,
             m_optionsCard, &BatchOptionsCard::setBaseSettings);
+    connect(m_pipelineCard, &BatchPipelineCard::saveTemplateRequested, this, [this]() {
+        m_pipelineCard->saveTemplateWithBaseSettings(
+            m_optionsCard->format(), m_optionsCard->videoCodec(),
+            m_optionsCard->audioCodec(), m_optionsCard->crf(),
+            m_optionsCard->audioBitrate(), m_optionsCard->speedPreset(),
+            m_optionsCard->isHwAccel());
+    });
     connect(m_queueButton, &ElaPushButton::clicked,
             this, &BatchPage::addAllToQueue);
 
@@ -253,14 +261,17 @@ void BatchPage::addAllToQueue()
         }
 
         QList<Job*> matrixJobs;
+        QSet<QString> reservedPaths;
         for (const QString &inputFile : files) {
             const QFileInfo info(inputFile);
             const QString subDir = preserveTree ? relativeSubDirs.value(inputFile) : QString();
 
             for (const auto &tgt : activeTargets) {
-                const QString outputPath = BatchExportMatrix::resolveOutputPath(outputDirectory, subDir,
-                                                                                info.completeBaseName(),
-                                                                                tgt.format, tgt.suffix);
+                QString outputPath = BatchExportMatrix::resolveOutputPath(outputDirectory, subDir,
+                                                                          info.completeBaseName(),
+                                                                          tgt.format, tgt.suffix);
+                outputPath = OutputNaming::ensureUniquePath(outputPath, reservedPaths);
+                reservedPaths.insert(outputPath.toLower());
 
                 QStringList args;
                 args << QStringLiteral("-hide_banner") << QStringLiteral("-y")
@@ -283,6 +294,7 @@ void BatchPage::addAllToQueue()
 
                 auto *job = new Job();
                 job->setName(QStringLiteral("[%1] %2").arg(tgt.name, info.fileName()));
+                job->setOutputFile(outputPath);
                 job->setRelativeSubPath(subDir);
                 job->setCommand(m_locator->ffmpegPath(), args);
                 matrixJobs.append(job);
@@ -301,6 +313,7 @@ void BatchPage::addAllToQueue()
             m_optionsCard->isHwAccel());
         BatchPipeline pipeline(QStringLiteral("BatchPipeline"), step);
         QList<Job*> pipeJobs;
+        QSet<QString> reservedPaths;
 
         for (const QString &inputFile : files) {
             const QFileInfo info(inputFile);
@@ -314,10 +327,13 @@ void BatchPage::addAllToQueue()
                 outputPath = OutputNaming::build(inputFile, QStringLiteral("{name}.{format}"),
                                                  step.outputFormat, outputDirectory);
             }
+            outputPath = OutputNaming::ensureUniquePath(outputPath, reservedPaths);
+            reservedPaths.insert(outputPath.toLower());
 
             const QStringList args = pipeline.buildCommand(inputFile, outputPath, m_caps);
             auto *job = new Job();
             job->setName(info.fileName());
+            job->setOutputFile(outputPath);
             job->setRelativeSubPath(subDir);
             job->setCommand(m_locator->ffmpegPath(), args);
             pipeJobs.append(job);
@@ -329,6 +345,7 @@ void BatchPage::addAllToQueue()
     // 3. Standard Conversion Mode
     const QString format = m_optionsCard->format();
     QList<Job*> stdJobs;
+    QSet<QString> reservedPaths;
     for (const QString &inputFile : files) {
         const QFileInfo info(inputFile);
         const QString subDir = preserveTree ? relativeSubDirs.value(inputFile) : QString();
@@ -341,6 +358,8 @@ void BatchPage::addAllToQueue()
             outputPath = OutputNaming::build(inputFile, QStringLiteral("{name}.{format}"),
                                              format, outputDirectory);
         }
+        outputPath = OutputNaming::ensureUniquePath(outputPath, reservedPaths);
+        reservedPaths.insert(outputPath.toLower());
 
         const bool copy = m_optionsCard->isSmartCopy() &&
                           RemuxPolicy::canCopyByExtension(inputFile, format);
@@ -350,6 +369,7 @@ void BatchPage::addAllToQueue()
 
         auto *job = new Job();
         job->setName(info.fileName());
+        job->setOutputFile(outputPath);
         job->setRelativeSubPath(subDir);
         job->setCommand(m_locator->ffmpegPath(), args);
         stdJobs.append(job);

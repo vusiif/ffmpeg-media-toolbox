@@ -8,6 +8,8 @@ class tst_VideoQualityEvaluator : public QObject
 private slots:
     void testBuildCommandDefault();
     void testBuildCommandWithOptions();
+    void testBuildCommandSingleAndFallback();
+    void testNullLocatorGuard();
     void testParseVmafScore();
     void testParseSsimScore();
     void testParsePsnrScore();
@@ -30,9 +32,12 @@ void tst_VideoQualityEvaluator::testBuildCommandDefault()
 
     const int filterIdx = args.indexOf(QStringLiteral("-filter_complex"));
     const QString filter = args.at(filterIdx + 1);
-    QVERIFY(filter.contains(QStringLiteral("libvmaf")));
-    QVERIFY(filter.contains(QStringLiteral("ssim")));
-    QVERIFY(filter.contains(QStringLiteral("psnr")));
+    QVERIFY(filter.contains(QStringLiteral("[0:v]split=3[r0][r1][r2]")));
+    QVERIFY(filter.contains(QStringLiteral("[1:v]split=3[d0][d1][d2]")));
+    QVERIFY(filter.contains(QStringLiteral("[d0][r0]libvmaf")));
+    QVERIFY(filter.contains(QStringLiteral("[d1][r1]ssim")));
+    QVERIFY(filter.contains(QStringLiteral("[d2][r2]psnr")));
+    QVERIFY(args.contains(QStringLiteral("-an")));
     QVERIFY(args.contains(QStringLiteral("null")));
 }
 
@@ -50,14 +55,57 @@ void tst_VideoQualityEvaluator::testBuildCommandWithOptions()
 
     QVERIFY(args.contains(QStringLiteral("-ss")));
     QVERIFY(args.contains(QStringLiteral("-t")));
+    QVERIFY(args.contains(QStringLiteral("-an")));
 
     const int filterIdx = args.indexOf(QStringLiteral("-filter_complex"));
     const QString filter = args.at(filterIdx + 1);
     QVERIFY(filter.contains(QStringLiteral("scale=1920:1080")));
-    QVERIFY(filter.contains(QStringLiteral("n_subsample=2")));
-    QVERIFY(filter.contains(QStringLiteral("n_threads=4")));
-    QVERIFY(filter.contains(QStringLiteral("ssim")));
+    QVERIFY(filter.contains(QStringLiteral("[0:v]split=2[r0][r1]")));
+    QVERIFY(filter.contains(QStringLiteral("[dist]split=2[d0][d1]")));
+    QVERIFY(filter.contains(QStringLiteral("[d0][r0]libvmaf=n_subsample=2:n_threads=4")));
+    QVERIFY(filter.contains(QStringLiteral("[d1][r1]ssim")));
     QVERIFY(!filter.contains(QStringLiteral("psnr")));
+}
+
+void tst_VideoQualityEvaluator::testBuildCommandSingleAndFallback()
+{
+    VideoQualityOptions single;
+    single.calculateVmaf = false;
+    single.calculateSsim = true;
+    single.calculatePsnr = false;
+
+    const QStringList singleArgs = VideoQualityEvaluator::buildCommand(
+        QStringLiteral("ref.mp4"), QStringLiteral("dist.mp4"), single);
+    const QString singleFilter = singleArgs.at(singleArgs.indexOf(QStringLiteral("-filter_complex")) + 1);
+    QVERIFY(!singleFilter.contains(QStringLiteral("split=")));
+    QVERIFY(singleFilter.contains(QStringLiteral("[1:v][0:v]ssim")));
+
+    VideoQualityOptions none;
+    none.calculateVmaf = false;
+    none.calculateSsim = false;
+    none.calculatePsnr = false;
+
+    const QStringList fallbackArgs = VideoQualityEvaluator::buildCommand(
+        QStringLiteral("ref.mp4"), QStringLiteral("dist.mp4"), none);
+    const QString fallbackFilter = fallbackArgs.at(fallbackArgs.indexOf(QStringLiteral("-filter_complex")) + 1);
+    QVERIFY(!fallbackFilter.contains(QStringLiteral("split=")));
+    QVERIFY(fallbackFilter.contains(QStringLiteral("[1:v][0:v]libvmaf")));
+}
+
+void tst_VideoQualityEvaluator::testNullLocatorGuard()
+{
+    VideoQualityEvaluator evaluator(nullptr);
+    bool finishedCalled = false;
+    VideoQualityResult captured;
+    QObject::connect(&evaluator, &VideoQualityEvaluator::finished, this,
+                     [&](const VideoQualityResult &res) {
+                         finishedCalled = true;
+                         captured = res;
+                     });
+    QVERIFY(!evaluator.startEvaluation(QStringLiteral("a.mp4"), QStringLiteral("b.mp4")));
+    QVERIFY(finishedCalled);
+    QVERIFY(!captured.success);
+    QVERIFY(!captured.errorMessage.isEmpty());
 }
 
 void tst_VideoQualityEvaluator::testParseVmafScore()

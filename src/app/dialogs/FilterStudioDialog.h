@@ -33,6 +33,7 @@ public:
     ~FilterStudioDialog() override;
 
     void loadFile(const QString &filePath);
+    void setApplyToConvertVisible(bool visible);
     void retranslateUi();
 
     ColorGradingOptions currentVideoOptions() const { return m_videoOpts; }

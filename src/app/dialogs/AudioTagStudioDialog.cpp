@@ -16,6 +16,7 @@
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTableWidget>
+#include <QUuid>
 #include <QVBoxLayout>
 
 #include "ElaCheckBox.h"
@@ -251,11 +252,13 @@ AudioTagStudioDialog::AudioTagStudioDialog(JobQueue *queue, FFmpegLocator *locat
     fmtForm->addRow(new ElaText(trId("common.format") + QStringLiteral(":"), fmtCard), m_formatCombo);
 
     m_bitrateCombo = new ElaComboBox(fmtCard);
+    m_bitrateCombo->addItem(QStringLiteral("64 kbps"), 64);
+    m_bitrateCombo->addItem(QStringLiteral("96 kbps"), 96);
     m_bitrateCombo->addItem(QStringLiteral("128 kbps"), 128);
     m_bitrateCombo->addItem(QStringLiteral("192 kbps"), 192);
     m_bitrateCombo->addItem(QStringLiteral("256 kbps"), 256);
     m_bitrateCombo->addItem(QStringLiteral("320 kbps (最高品质)"), 320);
-    m_bitrateCombo->setCurrentIndex(3); // 320k
+    m_bitrateCombo->setCurrentIndex(5); // 320k
     fmtForm->addRow(new ElaText(trId("audiotag.bitrate") + QStringLiteral(":"), fmtCard), m_bitrateCombo);
 
     m_sampleRateCombo = new ElaComboBox(fmtCard);
@@ -306,6 +309,10 @@ AudioTagStudioDialog::~AudioTagStudioDialog()
             m_probeWatcher->waitForFinished();
         }
     }
+    for (const QString &tmp : std::as_const(m_tempCoverFiles)) {
+        QFile::remove(tmp);
+    }
+    m_tempCoverFiles.clear();
 }
 
 void AudioTagStudioDialog::retranslateUi()
@@ -360,8 +367,9 @@ void AudioTagStudioDialog::addFiles(const QStringList &filePaths)
     }
     rebuildTable();
 
-    if (m_probeService && !filesToProbe.isEmpty()) {
-        MediaProbeService *probeService = m_probeService;
+    if (!filesToProbe.isEmpty() && m_locator && !m_locator->ffprobePath().isEmpty()) {
+        // Snapshot ffprobePath on the GUI thread so the worker never touches m_locator.
+        const QString ffprobePath = m_locator->ffprobePath();
         if (!m_probeWatcher) {
             m_probeWatcher = new QFutureWatcher<QList<ProbeResult>>(this);
             connect(m_probeWatcher, &QFutureWatcher<QList<ProbeResult>>::finished,
@@ -370,11 +378,28 @@ void AudioTagStudioDialog::addFiles(const QStringList &filePaths)
         if (m_probeWatcher->isRunning()) {
             m_probeWatcher->waitForFinished();
         }
-        m_probeWatcher->setFuture(QtConcurrent::run([probeService, filesToProbe]() -> QList<ProbeResult> {
+        m_probeWatcher->setFuture(QtConcurrent::run([ffprobePath, filesToProbe]() -> QList<ProbeResult> {
             QList<ProbeResult> results;
             results.reserve(filesToProbe.size());
             for (const QString &fp : filesToProbe) {
-                const MediaFile media = probeService->probe(fp);
+                QProcess proc;
+                proc.start(ffprobePath, {
+                    QStringLiteral("-v"), QStringLiteral("quiet"),
+                    QStringLiteral("-print_format"), QStringLiteral("json"),
+                    QStringLiteral("-show_format"),
+                    QStringLiteral("-show_streams"),
+                    fp
+                });
+                if (!proc.waitForFinished(10000)) {
+                    proc.kill();
+                    proc.waitForFinished(1000);
+                    continue;
+                }
+                if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
+                    continue;
+                }
+                const MediaFile media = MediaProbeService::parseProbeJson(
+                    QString::fromUtf8(proc.readAllStandardOutput()), fp);
                 ProbeResult res;
                 res.filePath = fp;
                 res.durationSec = media.duration;
@@ -588,6 +613,7 @@ void AudioTagStudioDialog::onApplyToAllSelected()
     for (const auto &range : ranges) {
         for (int r = range.topRow(); r <= range.bottomRow(); ++r) {
             if (r >= 0 && r < m_items.size()) {
+                m_items[r].userModified = true;
                 auto &meta = m_items[r].metadata;
                 if (!artist.isEmpty()) meta.artist = artist;
                 if (!album.isEmpty()) meta.album = album;
@@ -648,20 +674,30 @@ void AudioTagStudioDialog::onExtractCover()
 
     const QString input = m_items[r].filePath;
     const QString tempDir = QStandardPaths::writableLocation(QStandardPaths::TempLocation);
-    const QString outputCover = QDir(tempDir).filePath(QStringLiteral("cover_%1.jpg").arg(QFileInfo(input).baseName()));
+    const QString token = QUuid::createUuid().toString(QUuid::Id128);
+    const QString outputCover = QDir(tempDir).filePath(QStringLiteral("ffmedia_cover_%1.jpg").arg(token));
 
     const QStringList args = Audio::AudioTagEngine::buildCoverExtractCommand(input, outputCover);
     const QString ffmpegPath = m_locator ? m_locator->ffmpegPath() : QStringLiteral("ffmpeg");
 
     QProcess proc;
     proc.start(ffmpegPath, args);
-    proc.waitForFinished(10000);
+    const bool finished = proc.waitForFinished(10000);
+    if (!finished) {
+        proc.kill();
+        proc.waitForFinished(1000);
+        QFile::remove(outputCover);
+        QMessageBox::warning(this, trId("common.warning"), trId("audiotag.coverExtractFailed"));
+        return;
+    }
 
-    if (proc.exitCode() == 0 && QFile::exists(outputCover)) {
+    if (proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0 && QFile::exists(outputCover)) {
+        m_tempCoverFiles.append(outputCover);
         m_items[r].metadata.coverImagePath = outputCover;
         updateCoverThumbnail(outputCover);
         QMessageBox::information(this, trId("common.success"), trId("audiotag.coverExtractedNotice"));
     } else {
+        QFile::remove(outputCover);
         QMessageBox::warning(this, trId("common.warning"), trId("audiotag.coverExtractFailed"));
     }
 }
@@ -677,20 +713,31 @@ void AudioTagStudioDialog::onRemoveCover()
 
 void AudioTagStudioDialog::onPresetChanged(int index)
 {
-    m_options.applyPreset(static_cast<Audio::AudioQualityPreset>(index));
+    const auto preset = static_cast<Audio::AudioQualityPreset>(m_presetCombo->itemData(index).toInt());
+    m_options.applyPreset(preset);
+
     m_formatCombo->blockSignals(true);
-    m_formatCombo->setCurrentIndex(static_cast<int>(m_options.format));
+    const int fmtIdx = m_formatCombo->findData(static_cast<int>(m_options.format));
+    if (fmtIdx >= 0) m_formatCombo->setCurrentIndex(fmtIdx);
     m_formatCombo->blockSignals(false);
 
-    if (m_options.bitrateKbps > 0) {
-        const int idx = m_bitrateCombo->findData(m_options.bitrateKbps);
-        if (idx >= 0) m_bitrateCombo->setCurrentIndex(idx);
+    const bool isLossless = (m_options.format == Audio::AudioFormat::FLAC || m_options.format == Audio::AudioFormat::WAV);
+    m_bitrateCombo->setEnabled(!isLossless);
+    if (!isLossless && m_options.bitrateKbps > 0) {
+        const int brIdx = m_bitrateCombo->findData(m_options.bitrateKbps);
+        if (brIdx >= 0) m_bitrateCombo->setCurrentIndex(brIdx);
     }
+
+    const int srIdx = m_sampleRateCombo->findData(m_options.sampleRate);
+    if (srIdx >= 0) m_sampleRateCombo->setCurrentIndex(srIdx);
+
+    const int chIdx = m_channelsCombo->findData(m_options.channels);
+    if (chIdx >= 0) m_channelsCombo->setCurrentIndex(chIdx);
 }
 
 void AudioTagStudioDialog::onFormatChanged(int index)
 {
-    m_options.format = static_cast<Audio::AudioFormat>(index);
+    m_options.format = static_cast<Audio::AudioFormat>(m_formatCombo->itemData(index).toInt());
     const bool isLossless = (m_options.format == Audio::AudioFormat::FLAC || m_options.format == Audio::AudioFormat::WAV);
     m_bitrateCombo->setEnabled(!isLossless);
 }
@@ -716,7 +763,21 @@ void AudioTagStudioDialog::onCopyCurrentCommand()
 
     const QStringList args = Audio::AudioTagEngine::buildExtractCommand(item.filePath, output, opts);
     const QString ffmpegPath = m_locator ? m_locator->ffmpegPath() : QStringLiteral("ffmpeg");
-    const QString fullCmd = ffmpegPath + QStringLiteral(" ") + args.join(QStringLiteral(" "));
+    auto quoteArg = [](const QString &arg) -> QString {
+        if (arg.contains(QLatin1Char(' ')) || arg.contains(QLatin1Char('"'))) {
+            QString escaped = arg;
+            escaped.replace(QLatin1Char('"'), QStringLiteral("\\\""));
+            return QStringLiteral("\"%1\"").arg(escaped);
+        }
+        return arg;
+    };
+    QStringList parts;
+    parts.reserve(args.size() + 1);
+    parts << quoteArg(ffmpegPath);
+    for (const QString &a : args) {
+        parts << quoteArg(a);
+    }
+    const QString fullCmd = parts.join(QLatin1Char(' '));
 
     QGuiApplication::clipboard()->setText(fullCmd);
     QMessageBox::information(this, trId("common.success"), trId("audiotag.cmdCopiedNotice"));

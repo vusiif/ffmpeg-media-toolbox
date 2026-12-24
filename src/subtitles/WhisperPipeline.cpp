@@ -46,7 +46,7 @@ QString WhisperPipeline::defaultModelDirectory()
 
 QString WhisperPipeline::findWhisperBinary(const QString &customPath)
 {
-    if (!customPath.isEmpty() && QFile::exists(customPath)) {
+    if (!customPath.isEmpty() && QFileInfo(customPath).isFile()) {
         return QDir::cleanPath(customPath);
     }
 
@@ -55,13 +55,11 @@ QString WhisperPipeline::findWhisperBinary(const QString &customPath)
         QDir(appDir).filePath(QStringLiteral("whisper-cli.exe")),
         QDir(appDir).filePath(QStringLiteral("whisper.exe")),
         QDir(appDir).filePath(QStringLiteral("main.exe")),
-        QDir(appDir).filePath(QStringLiteral("whisper-cpp/main.exe")),
-        QStringLiteral("whisper-cli.exe"),
-        QStringLiteral("whisper.exe")
+        QDir(appDir).filePath(QStringLiteral("whisper-cpp/main.exe"))
     };
 
     for (const QString &cand : candidates) {
-        if (QFile::exists(cand)) {
+        if (QFileInfo(cand).isFile()) {
             return QDir::cleanPath(cand);
         }
     }
@@ -84,6 +82,7 @@ QStringList WhisperPipeline::buildAudioExtractionCommand(const QString &inputMed
         QStringLiteral("-hide_banner"),
         QStringLiteral("-y"),
         QStringLiteral("-i"), inputMedia,
+        QStringLiteral("-map"), QStringLiteral("0:a:0?"),
         QStringLiteral("-vn"),
         QStringLiteral("-ar"), QStringLiteral("16000"),
         QStringLiteral("-ac"), QStringLiteral("1"),

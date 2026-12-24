@@ -65,6 +65,7 @@ private:
     struct PendingFileState {
         qint64 lastSize = -1;
         int stableCount = 0;
+        int zeroByteTicks = 0;
         QString relativeSubDir;
     };
 

@@ -6,6 +6,42 @@
 #include <QFile>
 #include <QFileInfo>
 
+namespace {
+QString resolveNormalizedPath(const QString &path)
+{
+    if (path.isEmpty()) {
+        return QString();
+    }
+    const QFileInfo fi(path);
+    const QString canonical = fi.canonicalFilePath();
+    if (!canonical.isEmpty()) {
+        return QDir::cleanPath(canonical);
+    }
+    return QDir::cleanPath(fi.absoluteFilePath());
+}
+
+bool isPathInsideOrEqual(const QString &candidate, const QString &parent)
+{
+    if (candidate.isEmpty() || parent.isEmpty()) {
+        return false;
+    }
+    const QString normCandidate = resolveNormalizedPath(candidate);
+    const QString normParent = resolveNormalizedPath(parent);
+#ifdef Q_OS_WIN
+    const Qt::CaseSensitivity cs = Qt::CaseInsensitive;
+#else
+    const Qt::CaseSensitivity cs = Qt::CaseSensitive;
+#endif
+    if (normCandidate.compare(normParent, cs) == 0) {
+        return true;
+    }
+    const QString prefix = normParent.endsWith(QLatin1Char('/'))
+        ? normParent
+        : normParent + QLatin1Char('/');
+    return normCandidate.startsWith(prefix, cs);
+}
+} // namespace
+
 FolderWatcherService::FolderWatcherService(QObject *parent)
     : QObject(parent)
     , m_nameFilters(BatchExportMatrix::defaultMediaFilters())
@@ -61,6 +97,11 @@ bool FolderWatcherService::startWatching(const QString &watchPath, const QString
     QDir watchDir(watchPath);
     if (!watchDir.exists()) {
         emit statusMessage(QStringLiteral("Watch directory does not exist: %1").arg(watchPath));
+        return false;
+    }
+
+    if (!outputPath.isEmpty() && isPathInsideOrEqual(outputPath, watchPath)) {
+        emit statusMessage(QStringLiteral("Output directory cannot overlap watch directory: %1").arg(outputPath));
         return false;
     }
 
@@ -137,6 +178,9 @@ void FolderWatcherService::checkDirectory(const QString &path)
         if (m_processedFiles.contains(fullPath)) {
             continue;
         }
+        if (!m_outputPath.isEmpty() && isPathInsideOrEqual(fullPath, m_outputPath)) {
+            continue;
+        }
 
         // Ignore temporary/incomplete download files
         if (fullPath.endsWith(QLatin1String(".tmp"), Qt::CaseInsensitive) ||
@@ -160,12 +204,14 @@ void FolderWatcherService::checkDirectory(const QString &path)
 
 void FolderWatcherService::onStabilityCheckTimer()
 {
+    // Always scan for newly arrived files even while others are stabilizing.
+    scanDirectoryNow();
+
     if (m_pendingFiles.isEmpty()) {
-        // Also perform periodic directory check
-        scanDirectoryNow();
         return;
     }
 
+    constexpr int kMaxZeroByteTicks = 30;
     QList<QString> readyKeys;
     QList<QString> removedKeys;
 
@@ -180,7 +226,18 @@ void FolderWatcherService::onStabilityCheckTimer()
         }
 
         const qint64 currentSize = fi.size();
-        if (currentSize > 0 && currentSize == state.lastSize) {
+        if (currentSize <= 0) {
+            state.zeroByteTicks++;
+            state.lastSize = 0;
+            state.stableCount = 0;
+            if (state.zeroByteTicks >= kMaxZeroByteTicks) {
+                removedKeys.append(filePath);
+            }
+            continue;
+        }
+
+        state.zeroByteTicks = 0;
+        if (currentSize == state.lastSize) {
             state.stableCount++;
             if (state.stableCount >= 2) {
                 // Verify read access

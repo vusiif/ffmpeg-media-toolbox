@@ -80,17 +80,23 @@ public:
     static QString buildVideoFilter(const CompositorConfig &config);
 
     // Builds the audio -filter_complex expression
-    static QString buildAudioFilter(const CompositorConfig &config);
+    static QString buildAudioFilter(const CompositorConfig &config,
+                                    bool mainHasAudio = true,
+                                    bool pipHasAudio = true);
 
     // Builds the full -filter_complex expression (combining video and audio if needed)
-    static QString buildFilterComplex(const CompositorConfig &config);
+    static QString buildFilterComplex(const CompositorConfig &config,
+                                      bool mainHasAudio = true,
+                                      bool pipHasAudio = true);
 
     // Builds full ffmpeg command line arguments
     static QStringList buildCommand(
         const QString &mainInput,
         const QString &pipInput,
         const QString &outputPath,
-        const CompositorConfig &config
+        const CompositorConfig &config,
+        bool mainHasAudio = true,
+        bool pipHasAudio = true
     );
 
     // Helper: Position string expression for overlay filter

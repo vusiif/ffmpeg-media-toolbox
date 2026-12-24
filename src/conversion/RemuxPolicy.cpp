@@ -50,7 +50,17 @@ const QSet<QString> &audioCodecsFor(const QString &format)
         QStringLiteral("mp3"), QStringLiteral("ac3"), QStringLiteral("pcm_s16le")};
     static const QSet<QString> mp3 = {QStringLiteral("mp3")};
     static const QSet<QString> aac = {QStringLiteral("aac")};
+    static const QSet<QString> m4a = {
+        QStringLiteral("aac"), QStringLiteral("alac"), QStringLiteral("mp3"),
+        QStringLiteral("ac3"), QStringLiteral("eac3"), QStringLiteral("opus"),
+        QStringLiteral("flac")};
     static const QSet<QString> flac = {QStringLiteral("flac")};
+    static const QSet<QString> ogg = {
+        QStringLiteral("vorbis"), QStringLiteral("opus"), QStringLiteral("flac")};
+    static const QSet<QString> opus = {QStringLiteral("opus")};
+    static const QSet<QString> wma = {
+        QStringLiteral("wmav1"), QStringLiteral("wmav2"),
+        QStringLiteral("wmapro"), QStringLiteral("wmalossless")};
     static const QSet<QString> wav = {
         QStringLiteral("pcm_s16le"), QStringLiteral("pcm_s24le"),
         QStringLiteral("pcm_s32le"), QStringLiteral("pcm_f32le")};
@@ -62,7 +72,11 @@ const QSet<QString> &audioCodecsFor(const QString &format)
     if (f == QLatin1String("avi")) return avi;
     if (f == QLatin1String("mp3")) return mp3;
     if (f == QLatin1String("aac")) return aac;
+    if (f == QLatin1String("m4a")) return m4a;
     if (f == QLatin1String("flac")) return flac;
+    if (f == QLatin1String("ogg")) return ogg;
+    if (f == QLatin1String("opus")) return opus;
+    if (f == QLatin1String("wma")) return wma;
     if (f == QLatin1String("wav")) return wav;
     return empty;
 }

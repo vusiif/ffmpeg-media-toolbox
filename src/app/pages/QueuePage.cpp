@@ -468,7 +468,9 @@ void QueuePage::updateRow(Job *job)
     rw.errorLabel->setText(humanizeError(job->errorMessage()));
     rw.errorLabel->setVisible(failed && !job->errorMessage().isEmpty());
 
+    rw.priorityCombo->blockSignals(true);
     rw.priorityCombo->setCurrentIndex(static_cast<int>(job->priority()));
+    rw.priorityCombo->blockSignals(false);
 
     if (rw.details.open) {
         refreshLogView(job);
@@ -491,17 +493,33 @@ void QueuePage::updateRow(Job *job)
 
 void QueuePage::refreshLogView(Job *job)
 {
-    const auto it = m_rows.constFind(job->id());
-    if (it == m_rows.constEnd()) return;
+    const auto it = m_rows.find(job->id());
+    if (it == m_rows.end()) return;
 
-    QStringList lines;
     const QList<JobLog> logs = job->logs();
-    lines.reserve(logs.size());
-    for (const JobLog &log : logs) {
-        lines << log.timestamp.toString(QStringLiteral("HH:mm:ss"))
-                     + QStringLiteral("  ") + log.message;
+    const int count = logs.size();
+    if (count == it->details.lastLogCount) {
+        return;
     }
-    it->details.logView->setPlainText(lines.join(QLatin1Char('\n')));
+
+    if (count > it->details.lastLogCount && it->details.lastLogCount > 0) {
+        QStringList delta;
+        delta.reserve(count - it->details.lastLogCount);
+        for (int i = it->details.lastLogCount; i < count; ++i) {
+            delta << logs.at(i).timestamp.toString(QStringLiteral("HH:mm:ss"))
+                         + QStringLiteral("  ") + logs.at(i).message;
+        }
+        it->details.logView->appendPlainText(delta.join(QLatin1Char('\n')));
+    } else {
+        QStringList lines;
+        lines.reserve(count);
+        for (const JobLog &log : logs) {
+            lines << log.timestamp.toString(QStringLiteral("HH:mm:ss"))
+                         + QStringLiteral("  ") + log.message;
+        }
+        it->details.logView->setPlainText(lines.join(QLatin1Char('\n')));
+    }
+    it->details.lastLogCount = count;
     it->details.logView->moveCursor(QTextCursor::End);
 }
 

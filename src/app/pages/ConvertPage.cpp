@@ -311,20 +311,18 @@ void ConvertPage::enqueueJob(const MediaFile &info)
     const auto opts = currentOptions(outputPath, copy);
 
     if (opts.twoPass) {
-        const QString passLog = QDir::temp().filePath(QStringLiteral("ff_pass_%1").arg(QUuid::createUuid().toString(QUuid::Id128).left(8)));
+        const QString passLog = Job::workspaceToken() + QStringLiteral("/ff_pass");
         const auto passPair = m_builder->buildConversionTwoPass(opts, passLog);
 
-        auto *job1 = new Job();
-        job1->setName(QFileInfo(m_inputFile).fileName() + QStringLiteral(" [Pass 1/2]"));
-        job1->setCommand(m_locator->ffmpegPath(), passPair.first);
-        job1->setTotalDuration(info.duration);
-        m_queue->addJob(job1);
-
-        auto *job2 = new Job();
-        job2->setName(QFileInfo(m_inputFile).fileName() + QStringLiteral(" [Pass 2/2]"));
-        job2->setCommand(m_locator->ffmpegPath(), passPair.second);
-        job2->setTotalDuration(info.duration);
-        m_queue->addJob(job2);
+        auto *job = new Job();
+        job->setName(QFileInfo(m_inputFile).fileName() + QStringLiteral(" [2-Pass]"));
+        job->setOutputFile(outputPath);
+        job->setCommandSequence(m_locator->ffmpegPath(), {
+            { passPair.first, info.duration },
+            { passPair.second, info.duration }
+        });
+        job->setTotalDuration(info.duration * 2.0);
+        m_queue->addJob(job);
 
         m_previewCard->setCommand(m_locator->ffmpegPath() + QStringLiteral(" ")
                                   + passPair.second.join(QLatin1Char(' ')));
@@ -333,6 +331,7 @@ void ConvertPage::enqueueJob(const MediaFile &info)
 
         auto *job = new Job();
         job->setName(QFileInfo(m_inputFile).fileName());
+        job->setOutputFile(outputPath);
         job->setCommand(m_locator->ffmpegPath(), args);
         job->setTotalDuration(info.duration);
         m_queue->addJob(job);
@@ -441,5 +440,7 @@ void ConvertPage::retranslateUi()
     m_losslessCutButton->setText(trId("convert.losslessCut"));
     m_filterStudioButton->setText(trId("convert.filterStudio"));
     m_addButton->setText(trId("convert.addToQueue"));
+    if (m_cutDialog) m_cutDialog->retranslateUi();
+    if (m_filterDialog) m_filterDialog->retranslateUi();
     updateCommandPreview();
 }

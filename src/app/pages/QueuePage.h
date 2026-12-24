@@ -41,6 +41,7 @@ private:
         QLabel *logsCaption = nullptr;
         ElaPlainTextEdit *logView = nullptr;
         bool open = false;
+        int lastLogCount = 0;
     };
 
     struct RowWidgets {

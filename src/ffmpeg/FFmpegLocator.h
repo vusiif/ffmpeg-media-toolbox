@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QFutureWatcher>
 #include <QObject>
 #include <QString>
 #include <QSettings>
@@ -14,6 +15,7 @@ class FFmpegLocator : public QObject
 
 public:
     explicit FFmpegLocator(QObject *parent = nullptr);
+    ~FFmpegLocator() override;
 
     QString ffmpegPath() const;
     QString ffprobePath() const;
@@ -28,6 +30,7 @@ public:
 
 signals:
     void pathsChanged();
+    void detectionFinished(bool found);
 
 private:
     struct ProbeResult {
@@ -35,9 +38,15 @@ private:
         QString version;
     };
 
-    ProbeResult probe(const QString &candidate) const;
-    QString findInPath(const QString &executable) const;
-    QString findCommonLocations(const QString &executable) const;
+    struct DetectResult {
+        quint64 generation = 0;
+        ProbeResult ffmpeg;
+        ProbeResult ffprobe;
+    };
+
+    static ProbeResult probe(const QString &candidate);
+    static QString findInPath(const QString &executable);
+    static QString findCommonLocations(const QString &executable, const QString &appDir = {});
     void loadSavedPaths();
     void savePaths() const;
 
@@ -45,4 +54,7 @@ private:
     QString m_ffprobePath;
     QString m_ffmpegVersion;
     bool m_customPaths = false;
+    bool m_detectionDone = false;
+    quint64 m_detectGeneration = 0;
+    QFutureWatcher<DetectResult> *m_watcher = nullptr;
 };

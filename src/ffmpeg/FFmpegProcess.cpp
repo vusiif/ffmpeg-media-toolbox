@@ -1,6 +1,7 @@
 #include "FFmpegProcess.h"
 
 #include <QCoreApplication>
+#include <QRegularExpression>
 
 FFmpegProcess::FFmpegProcess(QObject *parent)
     : QObject(parent)
@@ -55,7 +56,8 @@ QStringList FFmpegProcess::buildInvocationArguments(const QStringList &arguments
     return args;
 }
 
-bool FFmpegProcess::start(const QString &program, const QStringList &arguments, double totalDuration)
+bool FFmpegProcess::start(const QString &program, const QStringList &arguments,
+                          double totalDuration, bool useFFmpegProgress)
 {
     if (m_shuttingDown) {
         return false;
@@ -65,7 +67,10 @@ bool FFmpegProcess::start(const QString &program, const QStringList &arguments, 
     }
 
     m_totalDuration = totalDuration;
+    m_useFFmpegProgress = useFFmpegProgress;
     m_progress = 0;
+    m_stderrBytes.clear();
+    m_stderrLineBuffer.clear();
     m_stderrOutput.clear();
     m_progressBuffer.clear();
     m_currentProgress = FFmpegProgress();
@@ -73,9 +78,13 @@ bool FFmpegProcess::start(const QString &program, const QStringList &arguments, 
     m_cancelRequested = false;
 
     setState(State::Running);
-    m_process->start(program, buildInvocationArguments(arguments));
+    m_process->start(program, m_useFFmpegProgress ? buildInvocationArguments(arguments) : arguments);
 
     if (!m_process->waitForStarted(2000)) {
+        const QString errStr = m_process->errorString();
+        if (m_stderrOutput.isEmpty() && !errStr.isEmpty()) {
+            m_stderrOutput = errStr;
+        }
         setState(State::Failed);
         emitFinishedOnce(false);
         return false;
@@ -92,8 +101,13 @@ void FFmpegProcess::cancel()
 
     m_cancelRequested = true;
     setState(State::Cancelled);
-    m_process->write("q\n");
-    m_process->closeWriteChannel();
+    if (m_useFFmpegProgress) {
+        m_process->write("q\n");
+        m_process->closeWriteChannel();
+    } else {
+        m_process->closeWriteChannel();
+        m_process->terminate();
+    }
     m_killTimer->start();
 }
 
@@ -116,15 +130,76 @@ QString FFmpegProcess::stderrOutput() const { return m_stderrOutput; }
 int FFmpegProcess::exitCode() const { return m_process->exitCode(); }
 FFmpegProgress FFmpegProcess::currentProgress() const { return m_currentProgress; }
 
-void FFmpegProcess::onReadyReadStdout()
+void FFmpegProcess::processMonitorBuffer(QByteArray &buffer, bool flushRemainder)
 {
-    m_progressBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    int splitIdx = -1;
+    auto findNextDelimiter = [](const QByteArray &buf) -> int {
+        const int nl = buf.indexOf('\n');
+        const int cr = buf.indexOf('\r');
+        if (nl < 0) return cr;
+        if (cr < 0) return nl;
+        return qMin(nl, cr);
+    };
+
+    while ((splitIdx = findNextDelimiter(buffer)) >= 0) {
+        const QByteArray rawLine = buffer.left(splitIdx);
+        buffer.remove(0, splitIdx + 1);
+
+        const QString line = QString::fromUtf8(rawLine).trimmed();
+        if (!line.isEmpty()) {
+            double fraction = m_progress;
+            if (parseMagickMonitorLine(line, fraction) && !qFuzzyCompare(m_progress, fraction)) {
+                m_progress = fraction;
+                emit progressChanged();
+            }
+            emit logMessage(line);
+        }
+    }
+
+    if (flushRemainder && !buffer.isEmpty()) {
+        const QString line = QString::fromUtf8(buffer).trimmed();
+        buffer.clear();
+        if (!line.isEmpty()) {
+            double fraction = m_progress;
+            if (parseMagickMonitorLine(line, fraction) && !qFuzzyCompare(m_progress, fraction)) {
+                m_progress = fraction;
+                emit progressChanged();
+            }
+            emit logMessage(line);
+        }
+    }
+
+    if (buffer.size() > 65536) {
+        buffer = buffer.right(32768);
+    }
+}
+
+void FFmpegProcess::processStdoutBuffer(bool flushRemainder)
+{
+    if (!m_useFFmpegProgress) {
+        processMonitorBuffer(m_progressBuffer, flushRemainder);
+        return;
+    }
 
     int newlineIdx;
-    while ((newlineIdx = m_progressBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
-        QString line = m_progressBuffer.left(newlineIdx).trimmed();
-        m_progressBuffer = m_progressBuffer.mid(newlineIdx + 1);
+    while ((newlineIdx = m_progressBuffer.indexOf('\n')) >= 0) {
+        const QByteArray rawLine = m_progressBuffer.left(newlineIdx);
+        m_progressBuffer.remove(0, newlineIdx + 1);
 
+        const QString line = QString::fromUtf8(rawLine).trimmed();
+        if (!line.isEmpty()) {
+            double fraction = m_progress;
+            if (parseProgressLine(line, m_currentProgress, m_totalDuration, fraction)) {
+                m_progress = fraction;
+                emit progressChanged();
+            }
+            emit logMessage(line);
+        }
+    }
+
+    if (flushRemainder && !m_progressBuffer.isEmpty()) {
+        const QString line = QString::fromUtf8(m_progressBuffer).trimmed();
+        m_progressBuffer.clear();
         if (!line.isEmpty()) {
             double fraction = m_progress;
             if (parseProgressLine(line, m_currentProgress, m_totalDuration, fraction)) {
@@ -140,19 +215,51 @@ void FFmpegProcess::onReadyReadStdout()
     }
 }
 
+void FFmpegProcess::processStderrData(const QByteArray &data)
+{
+    if (data.isEmpty()) {
+        return;
+    }
+    m_stderrBytes.append(data);
+    // Retain the most recent ~64KB of stderr bytes to prevent unbounded memory growth
+    // and avoid splitting multi-byte UTF-8 sequences during chunked reads.
+    constexpr qsizetype kMaxStderrBytes = 65536;
+    if (m_stderrBytes.size() > kMaxStderrBytes * 2) {
+        qsizetype drop = m_stderrBytes.size() - kMaxStderrBytes;
+        while (drop < m_stderrBytes.size() && (static_cast<unsigned char>(m_stderrBytes.at(drop)) & 0xC0) == 0x80) {
+            ++drop;
+        }
+        m_stderrBytes.remove(0, drop);
+    }
+    m_stderrOutput = QString::fromUtf8(m_stderrBytes);
+    if (!m_useFFmpegProgress) {
+        m_stderrLineBuffer.append(data);
+        processMonitorBuffer(m_stderrLineBuffer, false);
+    }
+}
+
+void FFmpegProcess::onReadyReadStdout()
+{
+    m_progressBuffer.append(m_process->readAllStandardOutput());
+    processStdoutBuffer(false);
+}
+
 void FFmpegProcess::onReadyReadStderr()
 {
-    m_stderrOutput.append(QString::fromUtf8(m_process->readAllStandardError()));
-    // Retain the most recent ~64KB of stderr to prevent unbounded memory growth during long transcodes
-    constexpr int kMaxStderrChars = 65536;
-    if (m_stderrOutput.size() > kMaxStderrChars * 2) {
-        m_stderrOutput = m_stderrOutput.right(kMaxStderrChars);
-    }
+    processStderrData(m_process->readAllStandardError());
 }
 
 void FFmpegProcess::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
     m_killTimer->stop();
+
+    // Drain any buffered output emitted just before process exit.
+    m_progressBuffer.append(m_process->readAllStandardOutput());
+    processStdoutBuffer(true);
+    processStderrData(m_process->readAllStandardError());
+    if (!m_useFFmpegProgress) {
+        processMonitorBuffer(m_stderrLineBuffer, true);
+    }
 
     if (m_cancelRequested) {
         setState(State::Cancelled);
@@ -174,6 +281,10 @@ void FFmpegProcess::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 void FFmpegProcess::onErrorOccurred(QProcess::ProcessError error)
 {
     if (error == QProcess::FailedToStart) {
+        const QString errStr = m_process->errorString();
+        if (m_stderrOutput.isEmpty() && !errStr.isEmpty()) {
+            m_stderrOutput = errStr;
+        }
         setState(State::Failed);
         emitFinishedOnce(false);
     }
@@ -207,7 +318,15 @@ bool FFmpegProcess::parseProgressLine(const QString &line, FFmpegProgress &progr
     } else if (key == QStringLiteral("fps")) {
         progress.fps = value.toDouble();
     } else if (key == QStringLiteral("out_time_us")) {
-        progress.outTimeUs = value.toLongLong();
+        if (value.compare(QLatin1String("N/A"), Qt::CaseInsensitive) == 0) {
+            return false;
+        }
+        bool ok = false;
+        const qint64 outTimeUs = value.toLongLong(&ok);
+        if (!ok) {
+            return false;
+        }
+        progress.outTimeUs = outTimeUs;
 
         if (totalDuration > 0) {
             double currentSec = progress.outTimeUs / 1000000.0;
@@ -229,6 +348,26 @@ bool FFmpegProcess::parseProgressLine(const QString &line, FFmpegProgress &progr
     }
 
     return false;
+}
+
+bool FFmpegProcess::parseMagickMonitorLine(const QString &line, double &fraction)
+{
+    static const QRegularExpression kMonitorRegex(
+        QStringLiteral(R"((\d+)%\s+complete)"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = kMonitorRegex.match(line);
+    if (!match.hasMatch()) {
+        return false;
+    }
+
+    bool ok = false;
+    const int percent = match.captured(1).toInt(&ok);
+    if (!ok) {
+        return false;
+    }
+
+    fraction = qBound(0.0, percent / 100.0, 0.99);
+    return true;
 }
 
 void FFmpegProcess::setState(State state)

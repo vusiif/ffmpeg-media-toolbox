@@ -35,7 +35,8 @@ public:
     explicit FFmpegProcess(QObject *parent = nullptr);
     ~FFmpegProcess() override;
 
-    bool start(const QString &program, const QStringList &arguments, double totalDuration = 0);
+    bool start(const QString &program, const QStringList &arguments, double totalDuration = 0,
+               bool useFFmpegProgress = true);
     void cancel();
     void kill();
 
@@ -62,6 +63,11 @@ public:
     static bool parseProgressLine(const QString &line, FFmpegProgress &progress,
                                   double totalDuration, double &fraction);
 
+    // Parses one line from ImageMagick `-monitor` output (e.g. "50% complete").
+    // Writes the parsed fraction clamped to [0.0, 0.99] into `fraction` and
+    // returns true on match.
+    static bool parseMagickMonitorLine(const QString &line, double &fraction);
+
 signals:
     void stateChanged();
     void progressChanged();
@@ -77,6 +83,9 @@ private slots:
 private:
     void setState(State state);
     void emitFinishedOnce(bool success);
+    void processStdoutBuffer(bool flushRemainder);
+    void processStderrData(const QByteArray &data);
+    void processMonitorBuffer(QByteArray &buffer, bool flushRemainder);
 
     QProcess *m_process = nullptr;
     QTimer *m_killTimer = nullptr;
@@ -85,9 +94,12 @@ private:
     bool m_finishedEmitted = false;
     bool m_cancelRequested = false;
     bool m_shuttingDown = false;
+    bool m_useFFmpegProgress = true;
     double m_progress = 0;
     double m_totalDuration = 0;
+    QByteArray m_stderrBytes;
+    QByteArray m_stderrLineBuffer;
     QString m_stderrOutput;
     FFmpegProgress m_currentProgress;
-    QString m_progressBuffer;
+    QByteArray m_progressBuffer;
 };

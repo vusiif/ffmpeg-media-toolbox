@@ -408,10 +408,19 @@ void ConvertCodecCard::onDeletePresetClicked()
 void ConvertCodecCard::refreshPresetList()
 {
     if (!m_presets) return;
+    const QString current = m_presetCombo->currentText();
     m_presetCombo->blockSignals(true);
     m_presetCombo->clear();
     m_presetCombo->addItems(m_presets->names());
+    if (!current.isEmpty()) {
+        const int idx = m_presetCombo->findText(current);
+        if (idx >= 0) {
+            m_presetCombo->setCurrentIndex(idx);
+        }
+    }
     m_presetCombo->blockSignals(false);
+    const QString selected = m_presetCombo->currentText();
+    m_presetDeleteButton->setEnabled(!m_presets->isBuiltIn(selected) && !selected.isEmpty());
 }
 
 void ConvertCodecCard::rebuildCodecLists()
@@ -451,7 +460,10 @@ void ConvertCodecCard::rebuildCodecLists()
     if (m_caps->hasHwAcceleration()) {
         m_hwDeviceLabel->setText(QStringLiteral("(%1)").arg(m_caps->primaryHwDeviceName()));
         m_hwAccelCheck->setEnabled(true);
-        m_hwAccelCheck->setChecked(true);
+        if (!m_initializedHwDefault) {
+            m_hwAccelCheck->setChecked(true);
+            m_initializedHwDefault = true;
+        }
     } else {
         m_hwDeviceLabel->setText(QStringLiteral("(%1)").arg(trId("convert.hwAccel.none")));
         m_hwAccelCheck->setEnabled(false);

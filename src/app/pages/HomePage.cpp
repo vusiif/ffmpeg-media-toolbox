@@ -15,6 +15,7 @@
 #include "i18n/TrId.h"
 #include "jobs/JobListModel.h"
 #include "jobs/JobQueue.h"
+#include "magick/MagickLocator.h"
 #include "repair/UntruncLocator.h"
 
 HomePage::HomePage(FFmpegLocator *locator, FFmpegCapabilities *caps,
@@ -61,12 +62,14 @@ HomePage::HomePage(FFmpegLocator *locator, FFmpegCapabilities *caps,
     m_envTitle->setStyleSheet(QStringLiteral("font-weight: bold;"));
     m_rescanButton = new ElaPushButton(m_envCard);
     m_rescanButton->setFixedHeight(32);
-    connect(m_rescanButton, &ElaPushButton::clicked, this, [=]() {
+    connect(m_rescanButton, &ElaPushButton::clicked, this, [this]() {
         m_locator->autoDetect();
         m_versionValue->setText(m_locator->ffmpegVersion());
-        m_caps->scan();
         if (m_untrunc) {
             m_untrunc->scan();
+        }
+        if (m_magick) {
+            m_magick->autoDetectAsync();
         }
     });
     envTopRow->addWidget(m_envTitle);
@@ -101,6 +104,13 @@ HomePage::HomePage(FFmpegLocator *locator, FFmpegCapabilities *caps,
     m_untruncValue->setStyleSheet(QStringLiteral("font-weight: bold;"));
     envGrid->addWidget(m_untruncCaption, 1, 2);
     envGrid->addWidget(m_untruncValue, 1, 3);
+
+    m_magickCaption = new ElaText(QString(), 13, m_envCard);
+    m_magickValue = new ElaText(QString(), 13, m_envCard);
+    m_magickValue->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    m_magickValue->setWordWrap(true);
+    envGrid->addWidget(m_magickCaption, 2, 0);
+    envGrid->addWidget(m_magickValue, 2, 1, 1, 3);
 
     envLayout->addLayout(envGrid);
     body->addWidget(m_envCard);
@@ -200,7 +210,6 @@ HomePage::HomePage(FFmpegLocator *locator, FFmpegCapabilities *caps,
 
     connect(m_locator, &FFmpegLocator::pathsChanged, this, [this]() {
         m_versionValue->setText(m_locator->ffmpegVersion());
-        m_caps->scan();
     });
     connect(m_caps, &FFmpegCapabilities::capabilitiesChanged,
             this, &HomePage::refreshHwStatus);
@@ -227,6 +236,24 @@ void HomePage::setTargetPages(QWidget *convertPage, QWidget *videoPage,
     m_queuePage = queuePage;
 }
 
+void HomePage::setMagickLocator(MagickLocator *locator)
+{
+    if (m_magick == locator) {
+        return;
+    }
+    if (m_magick) {
+        disconnect(m_magick, nullptr, this, nullptr);
+    }
+    m_magick = locator;
+    if (m_magick) {
+        connect(m_magick, &MagickLocator::pathsChanged, this, &HomePage::refreshMagickStatus);
+        connect(m_magick, &MagickLocator::detectionFinished, this, [this](bool) {
+            refreshMagickStatus();
+        });
+    }
+    refreshMagickStatus();
+}
+
 void HomePage::retranslateUi()
 {
     m_titleLabel->setText(trId("home.title"));
@@ -238,6 +265,7 @@ void HomePage::retranslateUi()
     m_hwCaption->setText(trId("home.hwAccel") + QStringLiteral(":"));
     m_codecsCaption->setText(trId("home.codecs") + QStringLiteral(":"));
     m_untruncCaption->setText(trId("home.untrunc") + QStringLiteral(":"));
+    m_magickCaption->setText(trId("magick.engine") + QStringLiteral(":"));
     m_rescanButton->setText(trId("ffmpeg.rescan"));
 
     m_queueTitle->setText(trId("home.queueCard"));
@@ -262,6 +290,7 @@ void HomePage::retranslateUi()
 
     refreshHwStatus();
     refreshUntruncStatus();
+    refreshMagickStatus();
     refreshQueueStatus();
 }
 
@@ -291,6 +320,21 @@ void HomePage::refreshUntruncStatus()
     }
 }
 
+void HomePage::refreshMagickStatus()
+{
+    if (!m_magickValue) {
+        return;
+    }
+    if (m_magick && m_magick->isValid()) {
+        const QString ver = m_magick->magickVersion();
+        m_magickValue->setText(ver.isEmpty()
+            ? trId("home.magick.ready")
+            : QStringLiteral("%1 (%2)").arg(trId("home.magick.ready"), ver));
+    } else {
+        m_magickValue->setText(trId("home.magick.missing"));
+    }
+}
+
 void HomePage::refreshQueueStatus()
 {
     if (!m_queue || !m_queue->model()) {
@@ -300,10 +344,29 @@ void HomePage::refreshQueueStatus()
         return;
     }
 
-    const int running = m_queue->model()->runningCount();
-    const int completed = m_queue->model()->completedCount();
     const int total = m_queue->model()->count();
-    const int pending = qMax(0, total - running - completed);
+    int running = 0;
+    int pending = 0;
+    int completed = 0;
+    for (int i = 0; i < total; ++i) {
+        if (Job *job = m_queue->model()->getJob(i)) {
+            switch (job->status()) {
+            case JobStatus::Running:
+                ++running;
+                break;
+            case JobStatus::Pending:
+            case JobStatus::Preparing:
+                ++pending;
+                break;
+            case JobStatus::Completed:
+                ++completed;
+                break;
+            case JobStatus::Failed:
+            case JobStatus::Cancelled:
+                break;
+            }
+        }
+    }
 
     if (total == 0) {
         m_queueRunningText->setText(trId("home.queue.idle"));

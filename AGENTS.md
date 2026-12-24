@@ -1,8 +1,8 @@
 # Qt Widgets Project Rules
 
-This project uses Qt 6.11 Widgets with CMake. The UI framework is
+This project uses Qt 6.11 / 6.12 Widgets with CMake. The UI framework is
 ElaWidgetTools (vendored at `ElaWidgetTools/`, MIT licensed, see
-`ElaWidgetTools/LICENSE`).
+`ElaWidgetTools/LICENSE` and `ElaWidgetTools/PATCHES.md`).
 
 ## UI framework rules
 
@@ -15,7 +15,8 @@ ElaWidgetTools (vendored at `ElaWidgetTools/`, MIT licensed, see
 
 3. `ElaWidgetTools/` is vendored third-party code. Patches to it are allowed
    (that is the point of vendoring), but keep them minimal and mechanical
-   (e.g. Qt 6.11 API compatibility). Never reformat unrelated code in it.
+   (e.g. Qt 6.11 / 6.12 API compatibility) and record them in
+   `ElaWidgetTools/PATCHES.md`. Never reformat unrelated code in it.
 
 4. On startup: `eApp->init()` must be called before any Ela widget is created.
 
@@ -33,15 +34,36 @@ ElaWidgetTools (vendored at `ElaWidgetTools/`, MIT licensed, see
 ## Directory structure
 
 ```
-src/         → C++ (backend + UI)
-  app/       → MainWindow + pages
-  ffmpeg/    → FFmpeg process/command layer
-  media/     → media probing
-  jobs/      → job model/queue
-  i18n/      → LanguageManager
-ElaWidgetTools/ → vendored UI framework (MIT)
-i18n/       → Translation files (.ts)
-Others/     → external UI references (not built)
+src/            → C++ (backend + UI)
+  main.cpp      → Application entry point
+  animation/    → Animated GIF / WebP / APNG engine
+  app/          → MainWindow, RecentFiles, pages/, dialogs/, widgets/
+    dialogs/    → 8 Studio dialogs (ABCompare, AudioTag, Filter, Gif, LosslessCut, Pip, Subtitle, VideoQuality)
+    pages/      → Top-level pages (+ batch/, convert/, image/, repair/, video/ subcomponents)
+    widgets/    → Custom widgets (VideoPlayerWidget, DamageTimelineSlider)
+  audio/        → Audio tag and cover art engine
+  batch/        → Batch export matrix and folder watcher service
+  compositor/   → Multi-track PiP / split-screen compositor
+  conversion/   → Remux and stream-copy policy
+  cut/          → SmartCut engine and staged export builder
+  ffmpeg/       → FFmpeg locator, capabilities, command builder, and process layer
+  filters/      → Media filter studio engine
+  i18n/         → LanguageManager and TrId.h
+  jobs/         → Job model, list model, and concurrent queue
+  magick/       → Optional ImageMagick locator and command builder
+  media/        → Media probing, corrupted video scanner, and player navigation
+  output/       → Output size estimation and naming templates
+  pipeline/     → Batch pipeline definitions and template manager
+  presets/      → Transcode preset manager
+  quality/      → VMAF / SSIM / PSNR quality evaluator
+  repair/       → Untrunc locator/process and media salvage engine
+  subtitles/    → Subtitle engine and Whisper pipeline
+docs/           → Audit reports and engineering review notes
+ElaWidgetTools/ → Vendored UI framework (MIT, local patches documented in PATCHES.md)
+i18n/           → Translation files (.ts)
+tests/          → 26 Qt Test (Qt6::Test) suites
+.github/        → GitHub Actions CI workflows
+Others/         → External UI references / optional untrunc binaries (not tracked/built)
 ```
 
 ## i18n

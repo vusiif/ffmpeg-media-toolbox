@@ -127,11 +127,12 @@
 
 ### 必备构建环境
 * **操作系统**：Windows 10 / 11 (64-bit)
-* **C++ 编译器**：MSVC 2022 (Visual Studio 2022 v143 或更新版本，要求开启 `/std:c++latest`)
-* **Qt 框架**：Qt 6.11.x 或 Qt 6.12.x (组件要求：`Widgets`, `Multimedia`, `MultimediaWidgets`, `Concurrent`, `Network`, `Test`, `LinguistTools`)
+* **C++ 编译器**：MSVC 2022 (Visual Studio 2022 v143 或更新版本，CMake 自动启用 `CMAKE_CXX_STANDARD 23` / C++23)
+* **Qt 框架**：Qt 6.11.x 或 Qt 6.12.x (组件要求：`Widgets`, `WidgetsPrivate`, `Multimedia`, `MultimediaWidgets`, `Concurrent`, `Test`, `LinguistTools`)
 * **构建工具**：CMake 3.21+，推荐搭配 Ninja 生成器
 * **外部引擎工具**（运行所需）：
   * `ffmpeg.exe` 与 `ffprobe.exe`（建议放置在系统 PATH 中，或应用启动后在“设置”页自定义指定）
+  * `magick.exe`（ImageMagick，可选图像引擎；用于增强图像转换、特效、ICO 生成与 PDF 工具，可在“设置”页自定义指定）
   * `untrunc.exe`（用于损坏视频修复，可放置在可执行程序同级目录下）
 
 ### 本地编译步骤
@@ -163,23 +164,43 @@ ctest --test-dir cmake-build-release --output-on-failure
 ```text
 .
 ├── src/
-│   ├── app/                # 前端主窗口与各业务功能界面
-│   │   ├── pages/          # 独立页面 (HomePage, ConvertPage, VideoPage, AudioPage, BatchPage, RepairPage...)
-│   │   ├── widgets/        # 自定义控件 (VideoPlayerWidget, DamageTimelineSlider...)
-│   │   ├── MainWindow.cpp  # 主窗口框架、系统托盘与路由
-│   │   └── main.cpp        # 应用程序主入口
+│   ├── main.cpp            # 应用程序主入口
+│   ├── animation/          # GIF / WebP / APNG 动图生成引擎 (AnimatedImageEngine)
+│   ├── app/                # 前端主窗口、页面、弹窗与自定义控件
+│   │   ├── MainWindow.*    # 主窗口框架、系统托盘与路由
+│   │   ├── RecentFiles.*   # 最近文件记录持久化
+│   │   ├── dialogs/        # 8 个工作室弹窗 (ABCompare, AudioTag, Filter, Gif, LosslessCut, Pip, Subtitle, VideoQuality)
+│   │   ├── pages/          # 业务页面 (Home, Convert, Video, Audio, Batch, Image, Join, Queue, Repair, Settings)
+│   │   │   ├── batch/      # 批量处理卡片组件 (FileList, Options, Pipeline, Matrix)
+│   │   │   ├── convert/    # 格式转换卡片组件 (Source, Codec, Advanced, Preview)
+│   │   │   ├── image/      # 图像处理标签页 (Convert, Batch, Effects, Tools)
+│   │   │   ├── repair/     # 视频修复标签页 (Salvage, Scan, Untrunc)
+│   │   │   └── video/      # 视频工具标签页 (Clip, Audio, Effects, Frames)
+│   │   └── widgets/        # 自定义控件 (VideoPlayerWidget, DamageTimelineSlider)
+│   ├── audio/              # 音频元数据与封面处理引擎 (AudioTagEngine)
+│   ├── batch/              # 批量导出矩阵与目录监听服务 (BatchExportMatrix, FolderWatcherService)
+│   ├── compositor/         # 多轨画中画合成引擎 (MultiTrackCompositor)
 │   ├── conversion/         # 转码与混流策略 (RemuxPolicy)
+│   ├── cut/                # 智能无损剪辑与分段导出 (SmartCutEngine, CutExportBuilder)
 │   ├── ffmpeg/             # FFmpeg 命令构造、封装格式映射、能力探测与进程执行封装
-│   ├── media/              # 媒体探测与坏帧扫描服务
+│   ├── filters/            # 音视频滤镜链工作室引擎 (MediaFilterStudio)
+│   ├── i18n/               # 语言管理器与 trId 宏定义
 │   ├── jobs/               # 任务模型、队列管控与进度回调
-│   ├── repair/             # Untrunc 定位寻址与结构修补进程
-│   ├── presets/            # 转码配置预设管理器
+│   ├── magick/             # ImageMagick 定位探测与命令构造 (MagickLocator, MagickCommandBuilder)
+│   ├── media/              # 媒体探测、坏帧扫描与跳帧导航服务
 │   ├── output/             # 输出体积估算与文件命名模板解析
-│   └── i18n/               # 语言管理器与 trId 宏定义
-├── ElaWidgetTools/         # 现代化 Fluent UI 组件库 (Vendored, MIT License)
+│   ├── pipeline/           # 批处理流水线定义与模板管理 (BatchPipeline, PipelineManager)
+│   ├── presets/            # 转码配置预设管理器 (PresetManager)
+│   ├── quality/            # VMAF / SSIM / PSNR 视频质量评估引擎 (VideoQualityEvaluator)
+│   ├── repair/             # Untrunc 定位寻址、重建进程与急救引擎 (MediaSalvageEngine)
+│   └── subtitles/          # 字幕解析编辑与 Whisper 识别管线 (SubtitleEngine, WhisperPipeline)
+├── docs/                   # 代码审查与工程文档
+├── ElaWidgetTools/         # 现代化 Fluent UI 组件库 (Vendored, MIT License, 补丁见 PATCHES.md)
 ├── i18n/                   # 多语言翻译源文件 (.ts)
-├── tests/                  # GoogleTest / QTest 自动化单元与回归测试套件
-└── CMakeLists.txt          # 主 CMake 构建脚本
+├── tests/                  # Qt Test (Qt6::Test) 自动化单元与回归测试套件 (26 套)
+├── .github/workflows/      # GitHub Actions Windows MSVC + Qt 6 + CTest CI
+├── CMakeLists.txt          # 主 CMake 构建脚本
+└── CMakePresets.json       # CMake 配置/构建/测试预设
 ```
 
 ---
@@ -192,7 +213,7 @@ ctest --test-dir cmake-build-release --output-on-failure
 ctest --test-dir cmake-build-release --output-on-failure
 ```
 
-通过全部 12 项自动化测试套件（100% 通过率）：
+全部 26 项 Qt Test (`Qt6::Test`) 自动化测试套件：
 * `FFmpegCommandBuilder`：参数拼装、Muxer 格式别名自动纠偏、色彩空间、软编降级
 * `FFmpegProcess`：进程生命周期、进度行解析、中断与安全杀死
 * `JobListModel`：任务模型数据项增删查改与通知
@@ -203,14 +224,28 @@ ctest --test-dir cmake-build-release --output-on-failure
 * `RemuxPolicy`：音视频流拷贝策略判断
 * `Job`：作业实体属性、重试标记与软编回退
 * `JobQueue`：并发槽位调度、取消重试、托盘完成信号发射
+* `PresetManager`：转码预设存储、加载与场景模板
+* `BatchPipeline`：批处理流水线步骤编排与模板管理
 * `UntruncProcess`：Untrunc 修复进程控制与文件预测
 * `CorruptedVideoScanner`：离线损坏帧捕捉与相邻区间合并
+* `VideoQualityEvaluator`：VMAF / SSIM / PSNR 评估命令构造与日志解析
+* `SmartCutEngine`：关键帧吸附与智能无损切分规划
+* `CutExport`：分段导出暂存区、并发拼接与原子发布
+* `MediaFilterStudio`：音视频滤镜链与参数构建
+* `BatchProcessing`：批量导出矩阵与目录监听逻辑
+* `SubtitleEngine`：SRT / VTT / ASS 字幕解析、编辑与序列化
+* `MultiTrackCompositor`：多轨画中画与分屏合成滤镜图
+* `AnimatedImageEngine`：GIF / WebP / APNG 动图参数与调色板管线
+* `PlayerNavigation`：损坏区间跳帧与播放导航计算
+* `AudioTagEngine`：音频标签、封面嵌入与导出参数构建
+* `MediaSalvageEngine`：损坏视频急救流程与重封装/强制转码命令构建
+* `MagickEngine`：ImageMagick 定位解析与图像转换/特效/ICO/PDF 命令构建
 
 ---
 
 ## 📄 开源协议
 
-本项目基于 **MIT License** 许可开源。
+本项目基于 **MIT License** 许可开源（详见 [LICENSE](LICENSE)）。
 * 项目中集成的 [ElaWidgetTools](https://github.com/Liniyous/ElaWidgetTools) 遵循 MIT License。
 * 关联使用的 [FFmpeg](https://ffmpeg.org/) 遵循 LGPL/GPL 许可，本项目仅通过子进程 CLI 方式解耦调用。
 * 关联使用的 [Untrunc](https://github.com/ponchio/untrunc) 遵循 GPLv2 许可。

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QHash>
 #include <QObject>
+#include <QPair>
 #include <QProcess>
 #include <QString>
 
@@ -46,15 +48,23 @@ private slots:
 private:
     void setState(State state);
     void processOutputBuffer(QString &buffer);
+    void processRawBuffer(QByteArray &buffer, bool isStderr);
+    void appendLastError(const QString &text);
+    void snapshotDirectory(const QString &dirPath);
+    bool isFreshFile(const QString &filePath) const;
+    QString findOutputFileAfterRun() const;
+
+    static constexpr int kMaxLastErrorChars = 65536;
 
     QProcess *m_process = nullptr;
     State m_state = State::Idle;
     QString m_referenceFile;
     QString m_corruptedFile;
     QString m_fixedFilePath;
-    QString m_stdoutBuffer;
-    QString m_stderrBuffer;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_stderrBuffer;
     QString m_lastError;
+    QHash<QString, QPair<qint64, qint64>> m_preRunSnapshot;
 
     friend class tst_UntruncProcess;
 };

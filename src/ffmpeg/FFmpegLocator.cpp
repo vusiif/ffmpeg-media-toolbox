@@ -1,10 +1,13 @@
 #include "FFmpegLocator.h"
+#include "app/AppSettings.h"
 
 #include <QProcess>
 #include <QStandardPaths>
 #include <QFileInfo>
 #include <QDir>
 #include <QCoreApplication>
+#include <QEventLoop>
+#include <QTimer>
 #include <QtConcurrent>
 
 static constexpr auto kSettingsGroup = "FFmpegLocator";
@@ -18,6 +21,19 @@ FFmpegLocator::FFmpegLocator(QObject *parent)
     loadSavedPaths();
     if (m_ffmpegPath.isEmpty() || m_ffprobePath.isEmpty()) {
         autoDetectAsync();
+    } else {
+        m_detectionDone = true;
+    }
+}
+
+FFmpegLocator::~FFmpegLocator()
+{
+    if (m_watcher) {
+        disconnect(m_watcher, nullptr, this, nullptr);
+        if (m_watcher->isRunning()) {
+            m_watcher->cancel();
+            m_watcher->waitForFinished();
+        }
     }
 }
 
@@ -28,31 +44,49 @@ bool FFmpegLocator::isValid() const { return !m_ffmpegPath.isEmpty() && !m_ffpro
 
 void FFmpegLocator::autoDetectAsync()
 {
-    QPointer<FFmpegLocator> self = this;
-    (void)QtConcurrent::run([self]() {
-        if (!self) return;
-        auto ffmpegResult = self->probe(self->findInPath(QStringLiteral("ffmpeg")));
-        if (ffmpegResult.path.isEmpty()) {
-            ffmpegResult = self->probe(self->findCommonLocations(QStringLiteral("ffmpeg")));
-        }
+    const quint64 gen = ++m_detectGeneration;
+    m_detectionDone = false;
+    const QString appDir = QCoreApplication::instance() ? QCoreApplication::applicationDirPath() : QString();
 
-        auto ffprobeResult = self->probe(self->findInPath(QStringLiteral("ffprobe")));
-        if (ffprobeResult.path.isEmpty()) {
-            ffprobeResult = self->probe(self->findCommonLocations(QStringLiteral("ffprobe")));
-        }
-
-        QMetaObject::invokeMethod(self, [self, ffmpegResult, ffprobeResult]() {
-            if (!self) return;
-            if (!ffmpegResult.path.isEmpty() && !ffprobeResult.path.isEmpty()) {
-                self->m_ffmpegPath = ffmpegResult.path;
-                self->m_ffprobePath = ffprobeResult.path;
-                self->m_ffmpegVersion = ffmpegResult.version;
-                self->m_customPaths = false;
-                self->savePaths();
-                emit self->pathsChanged();
+    if (!m_watcher) {
+        m_watcher = new QFutureWatcher<DetectResult>(this);
+        connect(m_watcher, &QFutureWatcher<DetectResult>::finished, this, [this]() {
+            if (!m_watcher) {
+                return;
             }
+            const DetectResult result = m_watcher->result();
+            if (result.generation != m_detectGeneration) {
+                return;
+            }
+            m_detectionDone = true;
+            const bool found = !result.ffmpeg.path.isEmpty() && !result.ffprobe.path.isEmpty();
+            if (found) {
+                m_ffmpegPath = result.ffmpeg.path;
+                m_ffprobePath = result.ffprobe.path;
+                m_ffmpegVersion = result.ffmpeg.version;
+                m_customPaths = false;
+                savePaths();
+                emit pathsChanged();
+            }
+            emit detectionFinished(found);
         });
-    });
+    }
+
+    // Worker captures only value copies; never touches `this` or any QPointer.
+    m_watcher->setFuture(QtConcurrent::run([gen, appDir]() -> DetectResult {
+        DetectResult res;
+        res.generation = gen;
+        res.ffmpeg = probe(findInPath(QStringLiteral("ffmpeg")));
+        if (res.ffmpeg.path.isEmpty()) {
+            res.ffmpeg = probe(findCommonLocations(QStringLiteral("ffmpeg"), appDir));
+        }
+
+        res.ffprobe = probe(findInPath(QStringLiteral("ffprobe")));
+        if (res.ffprobe.path.isEmpty()) {
+            res.ffprobe = probe(findCommonLocations(QStringLiteral("ffprobe"), appDir));
+        }
+        return res;
+    }));
 }
 
 bool FFmpegLocator::waitForDetection(int timeoutMs)
@@ -60,9 +94,13 @@ bool FFmpegLocator::waitForDetection(int timeoutMs)
     if (isValid()) {
         return true;
     }
+    if (m_detectionDone) {
+        return false;
+    }
 
     QEventLoop loop;
     connect(this, &FFmpegLocator::pathsChanged, &loop, &QEventLoop::quit);
+    connect(this, &FFmpegLocator::detectionFinished, &loop, &QEventLoop::quit);
 
     QTimer timer;
     timer.setSingleShot(true);
@@ -75,6 +113,7 @@ bool FFmpegLocator::waitForDetection(int timeoutMs)
 
 bool FFmpegLocator::autoDetect()
 {
+    ++m_detectGeneration;
     QString oldFfmpeg = m_ffmpegPath;
     QString oldFfprobe = m_ffprobePath;
     QString oldVersion = m_ffmpegVersion;
@@ -84,14 +123,15 @@ bool FFmpegLocator::autoDetect()
     m_ffmpegVersion.clear();
     m_customPaths = false;
 
+    const QString appDir = QCoreApplication::instance() ? QCoreApplication::applicationDirPath() : QString();
     auto ffmpegResult = probe(findInPath(QStringLiteral("ffmpeg")));
     if (ffmpegResult.path.isEmpty()) {
-        ffmpegResult = probe(findCommonLocations(QStringLiteral("ffmpeg")));
+        ffmpegResult = probe(findCommonLocations(QStringLiteral("ffmpeg"), appDir));
     }
 
     auto ffprobeResult = probe(findInPath(QStringLiteral("ffprobe")));
     if (ffprobeResult.path.isEmpty()) {
-        ffprobeResult = probe(findCommonLocations(QStringLiteral("ffprobe")));
+        ffprobeResult = probe(findCommonLocations(QStringLiteral("ffprobe"), appDir));
     }
 
     if (!ffmpegResult.path.isEmpty() && !ffprobeResult.path.isEmpty()) {
@@ -101,9 +141,12 @@ bool FFmpegLocator::autoDetect()
         savePaths();
     }
 
+    m_detectionDone = true;
+
     if (m_ffmpegPath != oldFfmpeg || m_ffprobePath != oldFfprobe || m_ffmpegVersion != oldVersion) {
         emit pathsChanged();
     }
+    emit detectionFinished(isValid());
 
     return isValid();
 }
@@ -117,6 +160,8 @@ bool FFmpegLocator::setCustomPaths(const QString &ffmpeg, const QString &ffprobe
         return false;
     }
 
+    ++m_detectGeneration;
+    m_detectionDone = true;
     m_ffmpegPath = ffmpegResult.path;
     m_ffprobePath = ffprobeResult.path;
     m_ffmpegVersion = ffmpegResult.version;
@@ -129,10 +174,14 @@ bool FFmpegLocator::setCustomPaths(const QString &ffmpeg, const QString &ffprobe
 void FFmpegLocator::resetToAutoDetect()
 {
     m_customPaths = false;
+    m_ffmpegPath.clear();
+    m_ffprobePath.clear();
+    m_ffmpegVersion.clear();
+    savePaths();
     autoDetect();
 }
 
-FFmpegLocator::ProbeResult FFmpegLocator::probe(const QString &candidate) const
+FFmpegLocator::ProbeResult FFmpegLocator::probe(const QString &candidate)
 {
     if (candidate.isEmpty()) {
         return {};
@@ -147,10 +196,11 @@ FFmpegLocator::ProbeResult FFmpegLocator::probe(const QString &candidate) const
     proc.start(candidate, {QStringLiteral("-version")});
     if (!proc.waitForFinished(5000)) {
         proc.kill();
+        proc.waitForFinished(1000);
         return {};
     }
 
-    if (proc.exitCode() != 0) {
+    if (proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
         return {};
     }
 
@@ -164,13 +214,12 @@ FFmpegLocator::ProbeResult FFmpegLocator::probe(const QString &candidate) const
     return {fi.absoluteFilePath(), version};
 }
 
-QString FFmpegLocator::findInPath(const QString &executable) const
+QString FFmpegLocator::findInPath(const QString &executable)
 {
-    QString found = QStandardPaths::findExecutable(executable);
-    return found;
+    return QStandardPaths::findExecutable(executable);
 }
 
-QString FFmpegLocator::findCommonLocations(const QString &executable) const
+QString FFmpegLocator::findCommonLocations(const QString &executable, const QString &appDir)
 {
     QString exeName = executable;
 #ifdef Q_OS_WIN
@@ -179,10 +228,11 @@ QString FFmpegLocator::findCommonLocations(const QString &executable) const
 
     QStringList candidates;
 
-    QString appDir = QCoreApplication::applicationDirPath();
-    candidates << QDir(appDir).absoluteFilePath(exeName);
-    candidates << QDir(appDir).absoluteFilePath(QStringLiteral("ffmpeg/") + exeName);
-    candidates << QDir(appDir).absoluteFilePath(QStringLiteral("tools/") + exeName);
+    if (!appDir.isEmpty()) {
+        candidates << QDir(appDir).absoluteFilePath(exeName);
+        candidates << QDir(appDir).absoluteFilePath(QStringLiteral("ffmpeg/") + exeName);
+        candidates << QDir(appDir).absoluteFilePath(QStringLiteral("tools/") + exeName);
+    }
 
 #ifdef Q_OS_WIN
     QStringList envPaths = qEnvironmentVariable("PATH").split(QLatin1Char(';'));
@@ -231,7 +281,7 @@ QString FFmpegLocator::findCommonLocations(const QString &executable) const
 
 void FFmpegLocator::loadSavedPaths()
 {
-    QSettings settings;
+    QSettings settings(AppSettings::organization(), AppSettings::application());
     settings.beginGroup(kSettingsGroup);
 
     m_customPaths = settings.value(kKeyCustom, false).toBool();
@@ -255,7 +305,7 @@ void FFmpegLocator::loadSavedPaths()
 
 void FFmpegLocator::savePaths() const
 {
-    QSettings settings;
+    QSettings settings(AppSettings::organization(), AppSettings::application());
     settings.beginGroup(kSettingsGroup);
     settings.setValue(kKeyCustom, m_customPaths);
     settings.setValue(kKeyFfmpeg, m_ffmpegPath);

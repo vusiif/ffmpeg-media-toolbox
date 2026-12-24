@@ -94,6 +94,11 @@ void RemuxPolicyTest::audioOnlyContainerRejectsVideo()
     QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("mp3"), QStringLiteral("mp3")));
     QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("wav"), QStringLiteral("pcm_s16le")));
     QVERIFY(!RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("wav"), QStringLiteral("aac")));
+    QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("m4a"), QStringLiteral("aac")));
+    QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("m4a"), QStringLiteral("alac")));
+    QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("ogg"), QStringLiteral("vorbis")));
+    QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("opus"), QStringLiteral("opus")));
+    QVERIFY(RemuxPolicy::containerSupportsAudioCodec(QStringLiteral("wma"), QStringLiteral("wmav2")));
 }
 
 void RemuxPolicyTest::canCopyAllStreamsRequiresEveryStream()

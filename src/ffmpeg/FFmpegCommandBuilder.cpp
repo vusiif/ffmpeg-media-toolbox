@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
+#include <QSet>
 
 FFmpegCommandBuilder::FFmpegCommandBuilder(QObject *parent)
     : QObject(parent)
@@ -148,8 +149,17 @@ QStringList FFmpegCommandBuilder::buildConversion(const ConversionOptions &optio
         }
 
         QStringList vFilters;
-        if (!options.hdrTonemap.trimmed().isEmpty()) {
-            vFilters << QStringLiteral("tonemap=%1").arg(options.hdrTonemap.trimmed());
+        const QString tonemap = options.hdrTonemap.trimmed().toLower();
+        static const QSet<QString> allowedTonemaps = {
+            QStringLiteral("hable"),
+            QStringLiteral("mobius"),
+            QStringLiteral("reinhard"),
+            QStringLiteral("clip"),
+            QStringLiteral("linear"),
+            QStringLiteral("gamma"),
+        };
+        if (allowedTonemaps.contains(tonemap)) {
+            vFilters << QStringLiteral("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=%1:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p").arg(tonemap);
         }
         if (!options.videoFilter.trimmed().isEmpty()) {
             vFilters << options.videoFilter.trimmed();
@@ -406,8 +416,12 @@ QStringList FFmpegCommandBuilder::buildTrim(
         args << QStringLiteral("-ss") << formatTime(startSec);
     }
     args << QStringLiteral("-i") << inputPath;
-    if (endSec > 0) {
-        args << QStringLiteral("-to") << formatTime(endSec);
+    if (endSec > startSec) {
+        if (startSec > 0) {
+            args << QStringLiteral("-t") << formatTime(endSec - startSec);
+        } else {
+            args << QStringLiteral("-to") << formatTime(endSec);
+        }
     }
 
     if (copyStreams) {
@@ -572,7 +586,10 @@ QStringList FFmpegCommandBuilder::buildScreenshot(
     args << QStringLiteral("-i") << inputPath;
     args << QStringLiteral("-frames:v") << QStringLiteral("1");
     if (!imageFormat.isEmpty()) {
-        args << QStringLiteral("-f") << imageFormat;
+        const QString muxer = normalizeMuxerFormat(imageFormat);
+        if (!muxer.isEmpty()) {
+            args << QStringLiteral("-f") << muxer;
+        }
     }
     args << outputPath;
     return args;
@@ -593,8 +610,12 @@ QStringList FFmpegCommandBuilder::buildGif(
         args << QStringLiteral("-ss") << formatTime(startSec);
     }
     args << QStringLiteral("-i") << inputPath;
-    if (endSec > 0) {
-        args << QStringLiteral("-to") << formatTime(endSec);
+    if (endSec > startSec) {
+        if (startSec > 0) {
+            args << QStringLiteral("-t") << formatTime(endSec - startSec);
+        } else {
+            args << QStringLiteral("-to") << formatTime(endSec);
+        }
     }
 
     QString filter = QStringLiteral("fps=%1").arg(fps > 0 ? fps : 12);
@@ -767,9 +788,8 @@ QStringList FFmpegCommandBuilder::buildSubtitleBurnin(
     QStringList args;
     args << QStringLiteral("-y");
     args << QStringLiteral("-i") << inputPath;
-    args << QStringLiteral("-i") << subtitlePath;
     args << QStringLiteral("-filter_complex")
-         << QStringLiteral("[0:v][1:s]subtitles=filename=%1[v]")
+         << QStringLiteral("[0:v]subtitles=filename=%1[v]")
                 .arg(escapeFilterPath(subtitlePath));
     args << QStringLiteral("-map") << QStringLiteral("[v]");
     args << QStringLiteral("-map") << QStringLiteral("0:a?");
@@ -853,11 +873,12 @@ QStringList FFmpegCommandBuilder::buildWatermark(
         overlay = QStringLiteral("main_w-overlay_w-10:main_h-overlay_h-10");
     }
 
-    const QString filter = QStringLiteral("[1:v]format=rgba,colorchannelmixer=aa=%1[wm];[0:v][wm]overlay=%2")
+    const QString filter = QStringLiteral("[1:v]format=rgba,colorchannelmixer=aa=%1[wm];[0:v][wm]overlay=%2[vout]")
                                .arg(opacity)
                                .arg(overlay);
 
     args << QStringLiteral("-filter_complex") << filter;
+    args << QStringLiteral("-map") << QStringLiteral("[vout]");
     args << QStringLiteral("-map") << QStringLiteral("0:a?");
     if (!outputFormat.isEmpty()) {
         const QString muxer = normalizeMuxerFormat(outputFormat);
@@ -888,11 +909,11 @@ QStringList FFmpegCommandBuilder::buildPip(
     if (pipWidth > 0 && pipHeight > 0) {
         scaleStr = QStringLiteral("%1:%2").arg(pipWidth).arg(pipHeight);
     } else if (pipWidth > 0) {
-        scaleStr = QStringLiteral("%1:-1").arg(pipWidth);
+        scaleStr = QStringLiteral("%1:-2").arg(pipWidth);
     } else if (pipHeight > 0) {
-        scaleStr = QStringLiteral("-1:%1").arg(pipHeight);
+        scaleStr = QStringLiteral("-2:%1").arg(pipHeight);
     } else {
-        scaleStr = QStringLiteral("iw/3:-1");
+        scaleStr = QStringLiteral("iw/3:-2");
     }
 
     const int m = qMax(0, margin);
@@ -909,7 +930,7 @@ QStringList FFmpegCommandBuilder::buildPip(
         overlay = QStringLiteral("main_w-overlay_w-%1:main_h-overlay_h-%1").arg(m);
     }
 
-    const QString filter = QStringLiteral("[1:v]scale=%1[pip];[0:v][pip]overlay=%2")
+    const QString filter = QStringLiteral("[1:v]scale=%1[pip];[0:v][pip]overlay=%2[vout]")
                                .arg(scaleStr, overlay);
 
     QStringList args;
@@ -917,6 +938,7 @@ QStringList FFmpegCommandBuilder::buildPip(
     args << QStringLiteral("-i") << mainPath;
     args << QStringLiteral("-i") << pipPath;
     args << QStringLiteral("-filter_complex") << filter;
+    args << QStringLiteral("-map") << QStringLiteral("[vout]");
     args << QStringLiteral("-map") << QStringLiteral("0:a?");
     if (crf >= 0) {
         args << QStringLiteral("-crf") << QString::number(crf);
@@ -930,9 +952,11 @@ QString FFmpegCommandBuilder::escapeFilterPath(const QString &path)
     QString result = path;
     // Forward slashes work in ffmpeg on Windows and dodge the backslash
     // escaping maze; the colon still has to be escaped for the option parser.
+    // Inside FFmpeg av_get_token single quotes, backslash does not escape a
+    // single quote, so close/escape/reopen with '\'' instead.
     result.replace(QLatin1Char('\\'), QLatin1Char('/'));
     result.replace(QLatin1Char(':'), QStringLiteral("\\:"));
-    result.replace(QLatin1Char('\''), QStringLiteral("\\'"));
+    result.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
     return QStringLiteral("'") + result + QStringLiteral("'");
 }
 

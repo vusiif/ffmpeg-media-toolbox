@@ -15,11 +15,29 @@ set(CMAKE_AUTOUIC ON)
 
 add_compile_options("$<$<CXX_COMPILER_ID:MSVC>:/utf-8>")
 
-if(MSVC)
-    # Ninja parses /showIncludes byte-for-byte to track header dependencies.
-    # On systems with Chinese MSVC, cl.exe outputs "注意: 包含文件:  ".
-    set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "注意: 包含文件:  ")
-    set(CMAKE_CL_SHOWINCLUDES_PREFIX "注意: 包含文件:  ")
+if(MSVC AND CMAKE_GENERATOR MATCHES "Ninja")
+    # Passing /utf-8 switches cl.exe's /showIncludes output from the host ANSI
+    # codepage (e.g. GBK on Chinese Windows) to UTF-8, which mismatches the
+    # prefix CMake probed before /utf-8 was added. Re-probe cl.exe WITH /utf-8
+    # so Ninja gets the exact UTF-8 byte prefix on ANY locale (English, Chinese,
+    # Japanese, etc.) without hardcoding a single language.
+    set(_showincludes_probe_dir "${CMAKE_BINARY_DIR}/CMakeFiles/showincludes_probe")
+    file(MAKE_DIRECTORY "${_showincludes_probe_dir}")
+    file(WRITE "${_showincludes_probe_dir}/probe_hdr.h" "")
+    file(WRITE "${_showincludes_probe_dir}/probe_src.cpp" "#include \"probe_hdr.h\"\n")
+    execute_process(
+        COMMAND "${CMAKE_CXX_COMPILER}" /nologo /utf-8 /showIncludes /c
+            "${_showincludes_probe_dir}/probe_src.cpp"
+            "/Fo${_showincludes_probe_dir}/probe_src.obj"
+        WORKING_DIRECTORY "${_showincludes_probe_dir}"
+        OUTPUT_VARIABLE _showincludes_out
+        ENCODING UTF-8
+        ERROR_QUIET
+    )
+    if(_showincludes_out MATCHES "([^\r\n]+)[A-Za-z]:[/\\\\][^\r\n]*probe_hdr\\.h")
+        set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "${CMAKE_MATCH_1}")
+        set(CMAKE_CL_SHOWINCLUDES_PREFIX "${CMAKE_MATCH_1}")
+    endif()
 endif()
 
 if(NOT DEFINED CMAKE_PREFIX_PATH)
@@ -115,6 +133,10 @@ set(FFMEDIA_CORE_SOURCES
     src/animation/AnimatedImageEngine.cpp
     src/audio/AudioTagEngine.h
     src/audio/AudioTagEngine.cpp
+    src/magick/MagickLocator.h
+    src/magick/MagickLocator.cpp
+    src/magick/MagickCommandBuilder.h
+    src/magick/MagickCommandBuilder.cpp
 )
 
 set(APP_SOURCES
@@ -139,6 +161,14 @@ set(APP_SOURCES
     src/app/pages/convert/ConvertPreviewCard.cpp
     src/app/pages/ImagePage.h
     src/app/pages/ImagePage.cpp
+    src/app/pages/image/ImageConvertTab.h
+    src/app/pages/image/ImageConvertTab.cpp
+    src/app/pages/image/ImageBatchTab.h
+    src/app/pages/image/ImageBatchTab.cpp
+    src/app/pages/image/ImageEffectsTab.h
+    src/app/pages/image/ImageEffectsTab.cpp
+    src/app/pages/image/ImageToolsTab.h
+    src/app/pages/image/ImageToolsTab.cpp
     src/app/pages/JoinPage.h
     src/app/pages/JoinPage.cpp
     src/app/pages/BatchPage.h
@@ -231,16 +261,62 @@ target_link_libraries(ffmedia-toolbox PRIVATE
     Ela::WidgetTools
 )
 
+set(_qt6_bin_dir "")
+set(_qt6_plugins_dir "")
+if(TARGET Qt6::qmake)
+    get_target_property(_qt6_qmake_location Qt6::qmake IMPORTED_LOCATION)
+    if(_qt6_qmake_location)
+        get_filename_component(_qt6_bin_dir "${_qt6_qmake_location}" DIRECTORY)
+        get_filename_component(_qt6_root_dir "${_qt6_bin_dir}" DIRECTORY)
+        if(EXISTS "${_qt6_root_dir}/plugins")
+            set(_qt6_plugins_dir "${_qt6_root_dir}/plugins")
+        endif()
+    endif()
+endif()
+
+if(WIN32)
+    set(_windeployqt_hints "")
+    if(_qt6_bin_dir)
+        list(APPEND _windeployqt_hints "${_qt6_bin_dir}")
+    endif()
+    if(Qt6_DIR)
+        list(APPEND _windeployqt_hints "${Qt6_DIR}/../../../bin")
+    endif()
+    if(Qt6_ROOT)
+        list(APPEND _windeployqt_hints "${Qt6_ROOT}/bin")
+    endif()
+    find_program(WINDEPLOYQT_EXECUTABLE
+        NAMES windeployqt windeployqt.exe
+        HINTS ${_windeployqt_hints}
+    )
+    if(WINDEPLOYQT_EXECUTABLE)
+        add_custom_command(TARGET ffmedia-toolbox POST_BUILD
+            COMMAND "${WINDEPLOYQT_EXECUTABLE}"
+                --no-translations
+                --no-opengl-sw
+                --no-compiler-runtime
+                "$<TARGET_FILE:ffmedia-toolbox>"
+            COMMENT "Deploying Qt runtime..."
+        )
+    elseif(TARGET Qt6::windeployqt)
+        add_custom_command(TARGET ffmedia-toolbox POST_BUILD
+            COMMAND "$<TARGET_FILE:Qt6::windeployqt>"
+                --no-translations
+                --no-opengl-sw
+                --no-compiler-runtime
+                "$<TARGET_FILE:ffmedia-toolbox>"
+            COMMENT "Deploying Qt runtime..."
+        )
+    else()
+        message(WARNING "windeployqt not found; Qt runtime DLLs will not be deployed automatically.")
+    endif()
+endif()
+
 add_custom_command(TARGET ffmedia-toolbox POST_BUILD
-    COMMAND "${CMAKE_PREFIX_PATH}/bin/windeployqt.exe"
-        --no-translations
-        --no-opengl-sw
-        --no-compiler-runtime
-        "$<TARGET_FILE:ffmedia-toolbox>"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:ElaWidgetTools>"
         "$<TARGET_FILE_DIR:ffmedia-toolbox>"
-    COMMENT "Deploying Qt runtime and ElaWidgetTools..."
+    COMMENT "Deploying ElaWidgetTools..."
 )
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/Others/untrunc/untrunc_x64")
@@ -256,7 +332,7 @@ endif()
 
 enable_testing()
 
-foreach(test_name IN ITEMS FFmpegCommandBuilder FFmpegProcess JobListModel OutputEstimate OutputNaming Parsers RecentFiles RemuxPolicy Job JobQueue PresetManager BatchPipeline UntruncProcess CorruptedVideoScanner VideoQualityEvaluator SmartCutEngine CutExport MediaFilterStudio BatchProcessing SubtitleEngine MultiTrackCompositor AnimatedImageEngine PlayerNavigation AudioTagEngine MediaSalvageEngine)
+foreach(test_name IN ITEMS FFmpegCommandBuilder FFmpegProcess JobListModel OutputEstimate OutputNaming Parsers RecentFiles RemuxPolicy Job JobQueue PresetManager BatchPipeline UntruncProcess CorruptedVideoScanner VideoQualityEvaluator SmartCutEngine CutExport MediaFilterStudio BatchProcessing SubtitleEngine MultiTrackCompositor AnimatedImageEngine PlayerNavigation AudioTagEngine MediaSalvageEngine MagickEngine)
     add_executable(tst_${test_name} tests/tst_${test_name}.cpp)
     target_link_libraries(tst_${test_name} PRIVATE ffmedia-core Qt6::Test)
     add_test(NAME ${test_name} COMMAND tst_${test_name})
@@ -266,4 +342,24 @@ foreach(test_name IN ITEMS FFmpegCommandBuilder FFmpegProcess JobListModel Outpu
             "$<TARGET_FILE:Qt6::Concurrent>"
             "$<TARGET_FILE_DIR:tst_${test_name}>"
         COMMENT "Deploying Qt runtime for tst_${test_name}...")
+    if(WIN32)
+        if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.22")
+            set(_test_env_mods "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+            if(_qt6_plugins_dir)
+                list(APPEND _test_env_mods "QT_PLUGIN_PATH=set:${_qt6_plugins_dir}")
+            endif()
+            set_tests_properties(${test_name} PROPERTIES
+                ENVIRONMENT_MODIFICATION "${_test_env_mods}"
+            )
+        else()
+            string(REPLACE ";" "\\;" _escaped_env_path "$ENV{PATH}")
+            set(_test_env "PATH=$<TARGET_FILE_DIR:Qt6::Core>\\;${_escaped_env_path}")
+            if(_qt6_plugins_dir)
+                list(APPEND _test_env "QT_PLUGIN_PATH=${_qt6_plugins_dir}")
+            endif()
+            set_tests_properties(${test_name} PROPERTIES
+                ENVIRONMENT "${_test_env}"
+            )
+        endif()
+    endif()
 endforeach()

@@ -19,6 +19,7 @@ private slots:
     void conversionColorSpaceTags();
     void conversionHdrTonemapChainsWithVideoFilter();
     void conversionHdrTonemapAlone();
+    void conversionHdrTonemapIgnoresNoneAndInvalid();
     void conversionHwAccelPrependedBeforeInput();
     void conversionTargetFileSizeCalculatesBitrate();
     void conversionPreserveAllStreamsForVideo();
@@ -249,7 +250,8 @@ void FFmpegCommandBuilderTest::conversionHdrTonemapChainsWithVideoFilter()
              QStringList({QStringLiteral("-y"),
                           QStringLiteral("-i"), QStringLiteral("in.mp4"),
                           QStringLiteral("-c:v"), QStringLiteral("libx264"),
-                          QStringLiteral("-vf"), QStringLiteral("tonemap=hable,scale=1920:1080"),
+                          QStringLiteral("-vf"),
+                          QStringLiteral("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=1920:1080"),
                           QStringLiteral("out.mp4")}));
 }
 
@@ -265,8 +267,29 @@ void FFmpegCommandBuilderTest::conversionHdrTonemapAlone()
              QStringList({QStringLiteral("-y"),
                           QStringLiteral("-i"), QStringLiteral("in.mp4"),
                           QStringLiteral("-c:v"), QStringLiteral("libx264"),
-                          QStringLiteral("-vf"), QStringLiteral("tonemap=mobius"),
+                          QStringLiteral("-vf"),
+                          QStringLiteral("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p"),
                           QStringLiteral("out.mp4")}));
+}
+
+void FFmpegCommandBuilderTest::conversionHdrTonemapIgnoresNoneAndInvalid()
+{
+    FFmpegCommandBuilder::ConversionOptions opts;
+    opts.inputPath = QStringLiteral("in.mp4");
+    opts.outputPath = QStringLiteral("out.mp4");
+    opts.videoCodec = QStringLiteral("libx264");
+
+    opts.hdrTonemap = QStringLiteral("none");
+    QVERIFY(!m_builder.buildConversion(opts).contains(QStringLiteral("-vf")));
+
+    opts.hdrTonemap = QStringLiteral("hable,movie=evil.mp4");
+    QVERIFY(!m_builder.buildConversion(opts).contains(QStringLiteral("-vf")));
+
+    opts.hdrTonemap = QStringLiteral("  REINHARD  ");
+    const QStringList args = m_builder.buildConversion(opts);
+    const int vfIdx = args.indexOf(QStringLiteral("-vf"));
+    QVERIFY(vfIdx >= 0);
+    QVERIFY(args.at(vfIdx + 1).contains(QStringLiteral("tonemap=reinhard:desat=0")));
 }
 
 void FFmpegCommandBuilderTest::conversionHwAccelPrependedBeforeInput()
@@ -562,9 +585,13 @@ void FFmpegCommandBuilderTest::escapeFilterPathQuotesForFfmpeg()
     QCOMPARE(FFmpegCommandBuilder::escapeFilterPath(QStringLiteral("subs.srt")),
              QStringLiteral("'subs.srt'"));
 
-    // Embedded quotes must not break out of the wrapping quotes.
+    // Embedded quotes must use close/escape/reopen '\'' for FFmpeg av_get_token.
     QCOMPARE(FFmpegCommandBuilder::escapeFilterPath(QStringLiteral("it's.srt")),
-             QStringLiteral("'it\\'s.srt'"));
+             QStringLiteral("'it'\\''s.srt'"));
+
+    // Apostrophe, colon, brackets, comma, and semicolon together.
+    QCOMPARE(FFmpegCommandBuilder::escapeFilterPath(QStringLiteral("D:\\O'Brien\\[ep,1];sub.srt")),
+             QStringLiteral("'D\\:/O'\\''Brien/[ep,1];sub.srt'"));
 }
 
 void FFmpegCommandBuilderTest::subtitleBurninBuildsFilterAndMaps()
@@ -575,9 +602,8 @@ void FFmpegCommandBuilderTest::subtitleBurninBuildsFilterAndMaps()
                                            23),
              QStringList({QStringLiteral("-y"),
                           QStringLiteral("-i"), QStringLiteral("C:\\media\\in.mp4"),
-                          QStringLiteral("-i"), QStringLiteral("C:\\media\\sub.srt"),
                           QStringLiteral("-filter_complex"),
-                          QStringLiteral("[0:v][1:s]subtitles=filename='C\\:/media/sub.srt'[v]"),
+                          QStringLiteral("[0:v]subtitles=filename='C\\:/media/sub.srt'[v]"),
                           QStringLiteral("-map"), QStringLiteral("[v]"),
                           QStringLiteral("-map"), QStringLiteral("0:a?"),
                           QStringLiteral("-c:a"), QStringLiteral("copy"),
@@ -770,6 +796,21 @@ void FFmpegCommandBuilderTest::trimPlacesSeekBeforeInput()
                                 5.0, 10.0),
              QStringList({QStringLiteral("-y"), QStringLiteral("-ss"), QStringLiteral("00:00:05"),
                           QStringLiteral("-i"), QStringLiteral("in.mp4"),
+                          QStringLiteral("-t"), QStringLiteral("00:00:05"),
+                          QStringLiteral("out.mp4")}));
+
+    // Input-side -ss shifts timestamps to 0, so 60..70 must emit -t 00:00:10.
+    QCOMPARE(m_builder.buildTrim(QStringLiteral("in.mp4"), QStringLiteral("out.mp4"),
+                                60.0, 70.0),
+             QStringList({QStringLiteral("-y"), QStringLiteral("-ss"), QStringLiteral("00:01:00"),
+                          QStringLiteral("-i"), QStringLiteral("in.mp4"),
+                          QStringLiteral("-t"), QStringLiteral("00:00:10"),
+                          QStringLiteral("out.mp4")}));
+
+    // When startSec == 0, -to is emitted.
+    QCOMPARE(m_builder.buildTrim(QStringLiteral("in.mp4"), QStringLiteral("out.mp4"),
+                                0.0, 10.0),
+             QStringList({QStringLiteral("-y"), QStringLiteral("-i"), QStringLiteral("in.mp4"),
                           QStringLiteral("-to"), QStringLiteral("00:00:10"),
                           QStringLiteral("out.mp4")}));
 }
@@ -891,7 +932,7 @@ void FFmpegCommandBuilderTest::muteWithCrf()
 void FFmpegCommandBuilderTest::screenshotSeeksAndGrabsOneFrame()
 {
     QCOMPARE(m_builder.buildScreenshot(QStringLiteral("in.mp4"), QStringLiteral("shot.png"),
-                                       12.5, QStringLiteral("png")),
+                                       12.5, QStringLiteral(" PNG ")),
              QStringList({QStringLiteral("-y"), QStringLiteral("-ss"), QStringLiteral("00:00:12"),
                           QStringLiteral("-i"), QStringLiteral("in.mp4"),
                           QStringLiteral("-frames:v"), QStringLiteral("1"),
@@ -914,7 +955,7 @@ void FFmpegCommandBuilderTest::gifBuildsFpsScaleFilter()
              QStringList({QStringLiteral("-y"),
                           QStringLiteral("-ss"), QStringLiteral("00:00:01"),
                           QStringLiteral("-i"), QStringLiteral("in.mp4"),
-                          QStringLiteral("-to"), QStringLiteral("00:00:03"),
+                          QStringLiteral("-t"), QStringLiteral("00:00:02"),
                           QStringLiteral("-vf"),
                           QStringLiteral("fps=12,scale=480:-1:flags=lanczos"),
                           QStringLiteral("-loop"), QStringLiteral("0"),
@@ -1060,7 +1101,8 @@ void FFmpegCommandBuilderTest::watermarkBottomRightDefault()
                           QStringLiteral("-i"), QStringLiteral("wm.png"),
                           QStringLiteral("-filter_complex"),
                           QStringLiteral("[1:v]format=rgba,colorchannelmixer=aa=1[wm];"
-                                         "[0:v][wm]overlay=main_w-overlay_w-10:main_h-overlay_h-10"),
+                                         "[0:v][wm]overlay=main_w-overlay_w-10:main_h-overlay_h-10[vout]"),
+                          QStringLiteral("-map"), QStringLiteral("[vout]"),
                           QStringLiteral("-map"), QStringLiteral("0:a?"),
                           QStringLiteral("out.mp4")}));
 }
@@ -1083,7 +1125,7 @@ void FFmpegCommandBuilderTest::watermarkEachPosition()
             m_builder.buildWatermark(QStringLiteral("in.mp4"), QStringLiteral("wm.png"),
                                      QStringLiteral("out.mp4"),
                                      QString::fromLatin1(c.position), 100);
-        QCOMPARE(args.size(), 10);
+        QCOMPARE(args.size(), 12);
         QVERIFY2(args.at(6).contains(QString::fromLatin1(c.overlay)),
                  qPrintable(QStringLiteral("position %1: %2")
                                 .arg(QString::fromLatin1(c.position), args.at(6))));
@@ -1122,7 +1164,8 @@ void FFmpegCommandBuilderTest::watermarkAppendsOutputFormat()
                           QStringLiteral("-i"), QStringLiteral("wm.png"),
                           QStringLiteral("-filter_complex"),
                           QStringLiteral("[1:v]format=rgba,colorchannelmixer=aa=1[wm];"
-                                         "[0:v][wm]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2"),
+                                         "[0:v][wm]overlay=(main_w-overlay_w)/2:(main_h-overlay_h)/2[vout]"),
+                          QStringLiteral("-map"), QStringLiteral("[vout]"),
                           QStringLiteral("-map"), QStringLiteral("0:a?"),
                           QStringLiteral("-f"), QStringLiteral("matroska"),
                           QStringLiteral("out.mkv")}));
@@ -1130,14 +1173,15 @@ void FFmpegCommandBuilderTest::watermarkAppendsOutputFormat()
 
 void FFmpegCommandBuilderTest::pipDefaultScalingAndPosition()
 {
-    // Defaults: pipWidth=0, pipHeight=0 -> iw/3:-1; position=bottom-right, margin=10; crf=-1 (omitted)
+    // Defaults: pipWidth=0, pipHeight=0 -> iw/3:-2; position=bottom-right, margin=10; crf=-1 (omitted)
     QCOMPARE(m_builder.buildPip(QStringLiteral("main.mp4"), QStringLiteral("pip.mp4"),
                                 QStringLiteral("out.mp4")),
              QStringList({QStringLiteral("-y"),
                           QStringLiteral("-i"), QStringLiteral("main.mp4"),
                           QStringLiteral("-i"), QStringLiteral("pip.mp4"),
                           QStringLiteral("-filter_complex"),
-                          QStringLiteral("[1:v]scale=iw/3:-1[pip];[0:v][pip]overlay=main_w-overlay_w-10:main_h-overlay_h-10"),
+                          QStringLiteral("[1:v]scale=iw/3:-2[pip];[0:v][pip]overlay=main_w-overlay_w-10:main_h-overlay_h-10[vout]"),
+                          QStringLiteral("-map"), QStringLiteral("[vout]"),
                           QStringLiteral("-map"), QStringLiteral("0:a?"),
                           QStringLiteral("out.mp4")}));
 }
@@ -1152,21 +1196,22 @@ void FFmpegCommandBuilderTest::pipCustomScaleAndMargin()
                           QStringLiteral("-i"), QStringLiteral("main.mp4"),
                           QStringLiteral("-i"), QStringLiteral("pip.mp4"),
                           QStringLiteral("-filter_complex"),
-                          QStringLiteral("[1:v]scale=320:180[pip];[0:v][pip]overlay=20:20"),
+                          QStringLiteral("[1:v]scale=320:180[pip];[0:v][pip]overlay=20:20[vout]"),
+                          QStringLiteral("-map"), QStringLiteral("[vout]"),
                           QStringLiteral("-map"), QStringLiteral("0:a?"),
                           QStringLiteral("out.mp4")}));
 
-    // Width only (height -1)
+    // Width only (height -2)
     const QStringList wOnly = m_builder.buildPip(QStringLiteral("main.mp4"), QStringLiteral("pip.mp4"),
                                                  QStringLiteral("out.mp4"),
                                                  480, 0, QStringLiteral("top-left"), 10);
-    QCOMPARE(wOnly.at(6), QStringLiteral("[1:v]scale=480:-1[pip];[0:v][pip]overlay=10:10"));
+    QCOMPARE(wOnly.at(6), QStringLiteral("[1:v]scale=480:-2[pip];[0:v][pip]overlay=10:10[vout]"));
 
-    // Height only (width -1)
+    // Height only (width -2)
     const QStringList hOnly = m_builder.buildPip(QStringLiteral("main.mp4"), QStringLiteral("pip.mp4"),
                                                  QStringLiteral("out.mp4"),
                                                  0, 240, QStringLiteral("top-left"), 10);
-    QCOMPARE(hOnly.at(6), QStringLiteral("[1:v]scale=-1:240[pip];[0:v][pip]overlay=10:10"));
+    QCOMPARE(hOnly.at(6), QStringLiteral("[1:v]scale=-2:240[pip];[0:v][pip]overlay=10:10[vout]"));
 }
 
 void FFmpegCommandBuilderTest::pipEachPosition()
@@ -1176,7 +1221,7 @@ void FFmpegCommandBuilderTest::pipEachPosition()
                                                     QStringLiteral("out.mp4"),
                                                     320, 180, pos, 15);
         // args[6] is the -filter_complex string
-        return args.at(6).section(QStringLiteral(";[0:v][pip]overlay="), 1);
+        return args.at(6).section(QStringLiteral(";[0:v][pip]overlay="), 1).chopped(6); // strip [vout]
     };
 
     QCOMPARE(extractOverlay(QStringLiteral("top-left")), QStringLiteral("15:15"));

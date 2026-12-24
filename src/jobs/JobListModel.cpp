@@ -202,11 +202,41 @@ void JobListModel::removeJobById(const QString &id)
 
 void JobListModel::clearCompleted()
 {
-    for (int i = m_jobs.size() - 1; i >= 0; --i) {
-        JobStatus status = m_jobs.at(i)->status();
-        if (status == JobStatus::Completed || status == JobStatus::Failed || status == JobStatus::Cancelled) {
-            removeJob(i);
+    bool removedAny = false;
+    int i = m_jobs.size() - 1;
+    while (i >= 0) {
+        const JobStatus status = m_jobs.at(i)->status();
+        const bool shouldRemove = (status == JobStatus::Completed ||
+                                   status == JobStatus::Failed ||
+                                   status == JobStatus::Cancelled);
+        if (!shouldRemove) {
+            --i;
+            continue;
         }
+
+        const int endRow = i;
+        while (i > 0) {
+            const JobStatus prev = m_jobs.at(i - 1)->status();
+            if (prev == JobStatus::Completed || prev == JobStatus::Failed || prev == JobStatus::Cancelled) {
+                --i;
+            } else {
+                break;
+            }
+        }
+        const int startRow = i;
+
+        beginRemoveRows(QModelIndex(), startRow, endRow);
+        for (int r = endRow; r >= startRow; --r) {
+            Job *job = m_jobs.takeAt(r);
+            job->deleteLater();
+        }
+        endRemoveRows();
+        removedAny = true;
+        --i;
+    }
+
+    if (removedAny) {
+        emit countChanged();
     }
 }
 

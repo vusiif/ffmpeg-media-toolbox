@@ -83,6 +83,7 @@ private:
 
     QFutureWatcher<QList<ProbeResult>> *m_probeWatcher = nullptr;
     QList<AudioFileItem> m_items;
+    QStringList m_tempCoverFiles;
     Audio::AudioExtractOptions m_options;
 
     // Header

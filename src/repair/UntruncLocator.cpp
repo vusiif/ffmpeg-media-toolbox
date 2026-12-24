@@ -4,9 +4,12 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QEventLoop>
 #include <QFileInfo>
+#include <QPointer>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QtConcurrent>
 
 namespace {
@@ -26,34 +29,42 @@ UntruncLocator::UntruncLocator(QObject *parent)
 
 void UntruncLocator::scanAsync()
 {
+    const uint64_t gen = ++m_scanGeneration;
+    m_scanning = true;
+
     QPointer<UntruncLocator> self = this;
-    (void)QtConcurrent::run([self]() {
-        if (!self) return;
+    (void)QtConcurrent::run([self, gen]() {
         const QString found = findUntruncExecutable();
-        QMetaObject::invokeMethod(self, [self, found]() {
+        if (!self) return;
+        QMetaObject::invokeMethod(self, [self, gen, found]() {
             if (!self) return;
+            if (gen != self->m_scanGeneration.load()) {
+                return;
+            }
             const bool newAvailable = !found.isEmpty();
             const bool changed = (newAvailable != self->m_available) || (found != self->m_untruncPath);
 
             self->m_untruncPath = found;
             self->m_available = newAvailable;
+            self->m_scanning = false;
 
             if (changed) {
                 emit self->availabilityChanged(self->m_available);
                 emit self->pathChanged(self->m_untruncPath);
             }
+            emit self->scanCompleted();
         });
     });
 }
 
 bool UntruncLocator::waitForScan(int timeoutMs)
 {
-    if (m_available) {
-        return true;
+    if (!m_scanning) {
+        return m_available;
     }
 
     QEventLoop loop;
-    connect(this, &UntruncLocator::availabilityChanged, &loop, &QEventLoop::quit);
+    connect(this, &UntruncLocator::scanCompleted, &loop, &QEventLoop::quit);
 
     QTimer timer;
     timer.setSingleShot(true);
@@ -108,6 +119,9 @@ QString UntruncLocator::findUntruncExecutable()
 
 bool UntruncLocator::scan()
 {
+    ++m_scanGeneration;
+    m_scanning = false;
+
     const QString found = findUntruncExecutable();
     const bool newAvailable = !found.isEmpty();
     const bool changed = (newAvailable != m_available) || (found != m_untruncPath);
@@ -119,6 +133,7 @@ bool UntruncLocator::scan()
         emit availabilityChanged(m_available);
         emit pathChanged(m_untruncPath);
     }
+    emit scanCompleted();
 
     return m_available;
 }

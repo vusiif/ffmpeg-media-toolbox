@@ -81,12 +81,15 @@ Job *CutExportBuilder::createJob(const QString &ffmpeg, const MediaFile &media,
             if (std::abs(segment.audioOffsetSec) > 0.001) {
                 if (segment.audioOffsetSec > 0) {
                     const int ms = static_cast<int>(std::round(segment.audioOffsetSec * 1000.0));
-                    args << QStringLiteral("-af") << QStringLiteral("adelay=%1|%1").arg(ms);
+                    args << QStringLiteral("-af") << QStringLiteral("adelay=%1:all=1").arg(ms);
                 } else {
                     const double adv = -segment.audioOffsetSec;
                     args << QStringLiteral("-af") << QStringLiteral("atrim=start=%1,asetpts=PTS-STARTPTS").arg(adv, 0, 'f', 3);
                 }
             }
+        }
+        if (videoEncoder == QLatin1String("libvpx-vp9") && !videoOnly) {
+            args << QStringLiteral("-b:v") << QStringLiteral("0");
         }
         args << QStringLiteral("-crf") << QStringLiteral("18");
         if (videoOnly) args << QStringLiteral("-muxdelay") << QStringLiteral("0") << QStringLiteral("-muxpreload") << QStringLiteral("0");
@@ -110,7 +113,7 @@ Job *CutExportBuilder::createJob(const QString &ffmpeg, const MediaFile &media,
                                  QStringLiteral("-c:a"), audioEncoder};
                 if (segment.audioOffsetSec > 0) {
                     const int ms = static_cast<int>(std::round(segment.audioOffsetSec * 1000.0));
-                    args << QStringLiteral("-af") << QStringLiteral("adelay=%1|%1").arg(ms);
+                    args << QStringLiteral("-af") << QStringLiteral("adelay=%1:all=1").arg(ms);
                 } else {
                     const double adv = -segment.audioOffsetSec;
                     args << QStringLiteral("-af") << QStringLiteral("atrim=start=%1,asetpts=PTS-STARTPTS").arg(adv, 0, 'f', 3);
@@ -154,7 +157,12 @@ Job *CutExportBuilder::createJob(const QString &ffmpeg, const MediaFile &media,
             continue;
         }
 
-        QString listContent;
+        const QString inputExt = QFileInfo(media.path).suffix().toLower();
+        const bool isAvccContainer = (inputExt == QLatin1String("mp4") ||
+                                      inputExt == QLatin1String("mov") ||
+                                      inputExt == QLatin1String("m4v") ||
+                                      inputExt == QLatin1String("mkv"));
+        QString listContent = QStringLiteral("ffconcat version 1.0\n");
         for (int c = 0; c < plan.chunks.size(); ++c) {
             const auto &chunk = plan.chunks[c];
             const QString chunkName = QStringLiteral("chunk-%1-%2.ts").arg(i).arg(c);
@@ -163,9 +171,11 @@ Job *CutExportBuilder::createJob(const QString &ffmpeg, const MediaFile &media,
             } else {
                 auto args = SmartCutEngine::buildLosslessCut(media.path, workspacePath(chunkName), chunk.startSec, chunk.endSec);
                 args.removeLast();
-                args << QStringLiteral("-map") << QStringLiteral("0:v:0") << QStringLiteral("-an")
-                     << QStringLiteral("-bsf:v") << QStringLiteral("h264_mp4toannexb")
-                     << QStringLiteral("-muxdelay") << QStringLiteral("0") << QStringLiteral("-muxpreload") << QStringLiteral("0")
+                args << QStringLiteral("-map") << QStringLiteral("0:v:0") << QStringLiteral("-an");
+                if (isAvccContainer) {
+                    args << QStringLiteral("-bsf:v") << QStringLiteral("h264_mp4toannexb");
+                }
+                args << QStringLiteral("-muxdelay") << QStringLiteral("0") << QStringLiteral("-muxpreload") << QStringLiteral("0")
                      << workspacePath(chunkName);
                 addStep(args, chunk.duration());
             }
@@ -184,7 +194,7 @@ Job *CutExportBuilder::createJob(const QString &ffmpeg, const MediaFile &media,
         addStep(mux, segment.duration());
     }
     if (segments.size() > 1) {
-        QString list;
+        QString list = QStringLiteral("ffconcat version 1.0\n");
         for (int i = 0; i < segmentFiles.size(); ++i) {
             list += SmartCutEngine::generateConcatFileList({segmentFiles[i]});
             if (effectiveMode != CutMode::KeyframeLossless) {

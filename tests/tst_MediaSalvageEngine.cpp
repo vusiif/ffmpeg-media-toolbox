@@ -9,6 +9,7 @@ class tst_MediaSalvageEngine : public QObject
 
 private slots:
     void testArgumentsFastRemux();
+    void testArgumentsFastRemuxNonMp4NoFaststart();
     void testArgumentsForceTranscode();
     void testSuggestOutputPath();
     void testProgressParsing();
@@ -28,6 +29,20 @@ void tst_MediaSalvageEngine::testArgumentsFastRemux()
     QCOMPARE(args.last(), output);
 }
 
+void tst_MediaSalvageEngine::testArgumentsFastRemuxNonMp4NoFaststart()
+{
+    for (const QString &ext : {QStringLiteral("mkv"), QStringLiteral("avi"),
+                               QStringLiteral("ts"), QStringLiteral("webm")}) {
+        const QString output = QStringLiteral("C:/videos/out.") + ext;
+        const QStringList args = MediaSalvageEngine::buildArguments(
+            QStringLiteral("C:/videos/in.") + ext, output,
+            MediaSalvageEngine::SalvageMode::FastRemux);
+        QVERIFY(!args.contains(QStringLiteral("-movflags")));
+        QVERIFY(!args.contains(QStringLiteral("+faststart")));
+        QCOMPARE(args.last(), output);
+    }
+}
+
 void tst_MediaSalvageEngine::testArgumentsForceTranscode()
 {
     const QString input = QStringLiteral("C:/videos/broken.avi");
@@ -38,6 +53,9 @@ void tst_MediaSalvageEngine::testArgumentsForceTranscode()
     QVERIFY(args.contains(QStringLiteral("ignore_err")));
     QVERIFY(args.contains(QStringLiteral("+genpts+discardcorrupt")));
     QVERIFY(args.contains(QStringLiteral("libx264")));
+    QVERIFY(args.contains(QStringLiteral("-pix_fmt")));
+    QVERIFY(args.contains(QStringLiteral("yuv420p")));
+    QVERIFY(args.contains(QStringLiteral("-vf")));
     QVERIFY(args.contains(QStringLiteral("aac")));
     QVERIFY(args.contains(QStringLiteral("+faststart")));
     QCOMPARE(args.last(), output);

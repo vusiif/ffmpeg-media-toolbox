@@ -13,9 +13,11 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QMetaObject>
 #include <QPointer>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 #include <QUrl>
 
 #include <algorithm>
@@ -26,6 +28,27 @@ bool isWorkspaceFileName(const QString &name)
     return !name.isEmpty() && name != QLatin1String(".") && name != QLatin1String("..") &&
         !name.contains(QLatin1Char('/')) && !name.contains(QLatin1Char('\\')) &&
         !name.contains(QLatin1Char(':')) && !name.contains(QChar::Null);
+}
+
+bool isProgressKeyValueLine(const QString &line)
+{
+    const int eqIdx = line.indexOf(QLatin1Char('='));
+    if (eqIdx <= 0) {
+        return false;
+    }
+    const QString key = line.left(eqIdx).trimmed();
+    return key == QLatin1String("frame") ||
+           key == QLatin1String("fps") ||
+           key == QLatin1String("bitrate") ||
+           key == QLatin1String("total_size") ||
+           key == QLatin1String("out_time_us") ||
+           key == QLatin1String("out_time_ms") ||
+           key == QLatin1String("out_time") ||
+           key == QLatin1String("dup_frames") ||
+           key == QLatin1String("drop_frames") ||
+           key == QLatin1String("speed") ||
+           key == QLatin1String("progress") ||
+           key.startsWith(QLatin1String("stream_"));
 }
 }
 
@@ -57,9 +80,14 @@ JobQueue::JobQueue(const FFmpegLocator *locator, const MediaProbeService *probeS
     , m_commandBuilder(new FFmpegCommandBuilder(this))
     , m_model(new JobListModel(this))
     , m_storagePath(storagePath)
+    , m_saveTimer(new QTimer(this))
 {
+    m_saveTimer->setSingleShot(true);
+    m_saveTimer->setInterval(250);
+    connect(m_saveTimer, &QTimer::timeout, this, &JobQueue::flushPersistence);
+
     connect(m_model, &QAbstractItemModel::rowsRemoved, this, [this]() {
-        savePersistence();
+        scheduleSavePersistence();
     });
 
     if (!m_storagePath.isEmpty()) {
@@ -78,7 +106,7 @@ JobQueue::~JobQueue()
     }
     m_processes.clear();
     m_sequences.clear();
-    savePersistence();
+    flushPersistence();
 }
 
 JobListModel* JobQueue::model() const { return m_model; }
@@ -110,7 +138,7 @@ bool JobQueue::loadPersistence()
         Job *job = Job::fromJson(val.toObject(), this);
         if (job) {
             connect(job, &Job::statusChanged, this, [this]() {
-                savePersistence();
+                scheduleSavePersistence();
             });
             loadedJobs.append(job);
         }
@@ -141,7 +169,44 @@ bool JobQueue::savePersistence() const
         return false;
     }
     file.write(doc.toJson(QJsonDocument::Indented));
-    return file.commit();
+    const bool ok = file.commit();
+    if (ok) {
+        m_persistenceDirty = false;
+    }
+    return ok;
+}
+
+void JobQueue::scheduleSavePersistence()
+{
+    if (m_storagePath.isEmpty()) {
+        return;
+    }
+    m_persistenceDirty = true;
+    if (m_saveTimer && !m_saveTimer->isActive()) {
+        m_saveTimer->start();
+    }
+}
+
+void JobQueue::flushPersistence()
+{
+    if (m_saveTimer && m_saveTimer->isActive()) {
+        m_saveTimer->stop();
+    }
+    if (m_persistenceDirty) {
+        savePersistence();
+    }
+}
+
+void JobQueue::scheduleQueuedStartNext()
+{
+    if (m_queuedDispatchScheduled) {
+        return;
+    }
+    m_queuedDispatchScheduled = true;
+    QMetaObject::invokeMethod(this, [this]() {
+        m_queuedDispatchScheduled = false;
+        startNext();
+    }, Qt::QueuedConnection);
 }
 
 void JobQueue::setMaxConcurrent(int max)
@@ -167,7 +232,7 @@ void JobQueue::addJobs(const QList<Job*> &jobs)
         if (job) {
             validJobs.append(job);
             connect(job, &Job::statusChanged, this, [this]() {
-                savePersistence();
+                scheduleSavePersistence();
             });
         }
     }
@@ -176,7 +241,7 @@ void JobQueue::addJobs(const QList<Job*> &jobs)
     }
 
     m_model->addJobs(validJobs);
-    savePersistence();
+    scheduleSavePersistence();
     startNext();
 }
 
@@ -195,25 +260,51 @@ void JobQueue::resume() { setPaused(false); }
 
 void JobQueue::cancelAll()
 {
+    bool changed = false;
     for (int i = 0; i < m_model->count(); ++i) {
-        if (Job *job = m_model->getJob(i)) {
-            const JobStatus s = job->status();
-            if (s == JobStatus::Running || s == JobStatus::Pending) {
-                cancelJob(job->id().toString());
+        Job *job = m_model->getJob(i);
+        if (!job) {
+            continue;
+        }
+        const JobStatus s = job->status();
+        if (s != JobStatus::Running && s != JobStatus::Pending) {
+            continue;
+        }
+        if (s == JobStatus::Running) {
+            auto it = m_processes.find(job->id());
+            if (it != m_processes.end()) {
+                it.value()->cancel();
             }
         }
+        job->setStatus(JobStatus::Cancelled);
+        changed = true;
+    }
+    if (changed) {
+        scheduleSavePersistence();
     }
 }
 
 void JobQueue::retryAllFailed()
 {
+    bool changed = false;
     for (int i = 0; i < m_model->count(); ++i) {
-        if (Job *job = m_model->getJob(i)) {
-            const JobStatus s = job->status();
-            if (s == JobStatus::Failed || s == JobStatus::Cancelled) {
-                retryJob(job->id().toString());
-            }
+        Job *job = m_model->getJob(i);
+        if (!job) {
+            continue;
         }
+        const JobStatus s = job->status();
+        if (s != JobStatus::Failed && s != JobStatus::Cancelled) {
+            continue;
+        }
+        job->setStatus(JobStatus::Pending);
+        job->setProgress(0);
+        job->setErrorMessage({});
+        job->setFallbackAttempted(false);
+        changed = true;
+    }
+    if (changed) {
+        scheduleSavePersistence();
+        startNext();
     }
 }
 
@@ -222,7 +313,7 @@ bool JobQueue::moveJobUp(const QString &jobId)
     const int idx = m_model->indexOfJob(jobId);
     if (idx > 0) {
         bool ok = m_model->moveJobUp(idx);
-        if (ok) savePersistence();
+        if (ok) scheduleSavePersistence();
         return ok;
     }
     return false;
@@ -233,7 +324,7 @@ bool JobQueue::moveJobDown(const QString &jobId)
     const int idx = m_model->indexOfJob(jobId);
     if (idx >= 0 && idx < m_model->count() - 1) {
         bool ok = m_model->moveJobDown(idx);
-        if (ok) savePersistence();
+        if (ok) scheduleSavePersistence();
         return ok;
     }
     return false;
@@ -244,7 +335,7 @@ bool JobQueue::moveJobToTop(const QString &jobId)
     const int idx = m_model->indexOfJob(jobId);
     if (idx > 0) {
         bool ok = m_model->moveJobToTop(idx);
-        if (ok) savePersistence();
+        if (ok) scheduleSavePersistence();
         return ok;
     }
     return false;
@@ -277,6 +368,11 @@ void JobQueue::setPostQueueAction(JobQueue::PostQueueAction action) { m_postActi
 
 void JobQueue::startNext()
 {
+    if (m_inDispatch) {
+        m_dispatchPending = true;
+        scheduleQueuedStartNext();
+        return;
+    }
     if (m_isPaused) {
         return;
     }
@@ -284,7 +380,10 @@ void JobQueue::startNext()
         return;
     }
 
-    while (m_processes.size() < m_maxConcurrent) {
+    m_inDispatch = true;
+    m_dispatchPending = false;
+
+    while (!m_isPaused && m_processes.size() < m_maxConcurrent) {
         Job *bestJob = nullptr;
         int bestPriorityVal = -1;
 
@@ -310,6 +409,12 @@ void JobQueue::startNext()
 
         startJob(bestJob);
     }
+
+    m_inDispatch = false;
+    if (m_dispatchPending) {
+        m_dispatchPending = false;
+        scheduleQueuedStartNext();
+    }
 }
 
 void JobQueue::cancelJob(const QString &jobId)
@@ -330,7 +435,7 @@ void JobQueue::cancelJob(const QString &jobId)
     }
 
     job->setStatus(JobStatus::Cancelled);
-    savePersistence();
+    scheduleSavePersistence();
     startNext();
 }
 
@@ -347,25 +452,35 @@ void JobQueue::retryJob(const QString &jobId)
     job->setProgress(0);
     job->setErrorMessage({});
     job->setFallbackAttempted(false);
-    savePersistence();
+    scheduleSavePersistence();
     startNext();
 }
 
 void JobQueue::clearCompleted()
 {
     m_model->clearCompleted();
-    savePersistence();
+    scheduleSavePersistence();
 }
 
 void JobQueue::startJob(Job *job)
 {
-    if (!m_locator || !m_locator->isValid()) {
-        job->setStatus(JobStatus::Failed);
-        job->setErrorMessage(QStringLiteral("FFmpeg not found"));
-        return;
-    }
-
     QString program = job->commandProgram();
+
+    if (job->engine() == JobEngine::FFmpeg) {
+        if (!m_locator || !m_locator->isValid()) {
+            job->setStatus(JobStatus::Failed);
+            job->setErrorMessage(QStringLiteral("FFmpeg not found"));
+            return;
+        }
+    } else if (job->engine() == JobEngine::ImageMagick) {
+        const bool hasPathSep = program.contains(QLatin1Char('/')) ||
+                                program.contains(QLatin1Char('\\'));
+        if (program.isEmpty() || (hasPathSep && !QFileInfo::exists(program))) {
+            job->setStatus(JobStatus::Failed);
+            job->setErrorMessage(QStringLiteral("ImageMagick not found"));
+            return;
+        }
+    }
 
     if (program.isEmpty() || (!job->stagedOutputFile().isEmpty() && job->commandSteps().isEmpty())) {
         job->setStatus(JobStatus::Failed);
@@ -442,21 +557,26 @@ void JobQueue::startJob(Job *job)
     });
 
     connect(process, &FFmpegProcess::logMessage, this, [guard](const QString &msg) {
-        if (guard) guard->addLog(msg);
+        if (guard && !isProgressKeyValueLine(msg)) {
+            guard->addLog(msg);
+        }
     });
 
     connect(process, &FFmpegProcess::finished, this, &JobQueue::onJobFinished);
 
     m_processes[job->id()] = process;
+    emit runningCountChanged();
 
     startStep(job, process);
 }
 
 void JobQueue::startStep(Job *job, FFmpegProcess *process)
 {
+    const bool useFFmpegProgress = (job->engine() == JobEngine::FFmpeg);
     const auto steps = job->commandSteps();
     if (steps.isEmpty()) {
-        process->start(job->commandProgram(), job->commandArguments(), job->totalDuration());
+        process->start(job->commandProgram(), job->commandArguments(),
+                       job->totalDuration(), useFFmpegProgress);
         return;
     }
     const auto state = m_sequences.value(job->id());
@@ -467,7 +587,8 @@ void JobQueue::startStep(Job *job, FFmpegProcess *process)
     job->addLog(QStringLiteral("Step %1/%2: %3 %4")
                     .arg(state.index + 1).arg(steps.size())
                     .arg(job->commandProgram(), arguments.join(QLatin1Char(' '))));
-    process->start(job->commandProgram(), arguments, steps.at(state.index).duration);
+    process->start(job->commandProgram(), arguments,
+                   steps.at(state.index).duration, useFFmpegProgress);
 }
 
 void JobQueue::onJobFinished(bool success)
@@ -514,7 +635,8 @@ void JobQueue::onJobFinished(bool success)
             job->setProgress(1.0);
             job->addLog(QStringLiteral("Completed successfully"));
         } else {
-            if (job->commandSteps().isEmpty() && job->autoSoftwareFallback() && !job->fallbackAttempted()) {
+            if (job->engine() == JobEngine::FFmpeg && job->commandSteps().isEmpty() &&
+                job->autoSoftwareFallback() && !job->fallbackAttempted()) {
                 QStringList fallbackArgs;
                 if (FFmpegCommandBuilder::canFallbackToSoftware(job->commandArguments(), &fallbackArgs)) {
                     job->setFallbackAttempted(true);
@@ -526,8 +648,8 @@ void JobQueue::onJobFinished(bool success)
                     m_processes.remove(jobId);
                     process->deleteLater();
                     emit runningCountChanged();
-                    savePersistence();
-                    startNext();
+                    scheduleSavePersistence();
+                    scheduleQueuedStartNext();
                     return;
                 }
             }
@@ -576,8 +698,13 @@ void JobQueue::onJobFinished(bool success)
         }
     }
 
-    savePersistence();
-    startNext();
+    scheduleSavePersistence();
+    if (m_inDispatch) {
+        m_dispatchPending = true;
+        scheduleQueuedStartNext();
+    } else {
+        startNext();
+    }
 }
 
 int JobQueue::runningJobCount() const

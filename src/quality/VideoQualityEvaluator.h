@@ -90,6 +90,9 @@ private:
     VideoQualityOptions m_options;
     VideoQualityResult m_result;
 
-    QString m_stdoutBuffer;
-    QString m_stderrBuffer;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_stderrBuffer;
+    void processStdoutLine(const QString &line);
+    void processStderrLine(const QString &line);
+    void flushBuffers();
 };

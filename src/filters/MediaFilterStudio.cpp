@@ -161,7 +161,8 @@ QString MediaFilterStudio::compileVideoFilters(const ColorGradingOptions &opts)
         QString cleanPath = opts.lutFilePath;
         cleanPath.replace(QLatin1Char('\\'), QLatin1Char('/'));
         cleanPath.replace(QLatin1Char(':'), QStringLiteral("\\:"));
-        cleanPath.replace(QLatin1Char('\''), QStringLiteral("\\'"));
+        // FFmpeg av_get_token does not escape '\'' inside single quotes.
+        cleanPath.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
         filters << QStringLiteral("lut3d=file='%1':interp=tetrahedral").arg(cleanPath);
     }
 
@@ -230,14 +231,17 @@ QString MediaFilterStudio::compileAudioFilters(const AudioFxOptions &opts)
 {
     QStringList filters;
 
-    // 1. High-pass (remove rumble)
-    if (opts.enableHighpass && opts.highpassFreq > 0) {
-        filters << QStringLiteral("highpass=f=%1").arg(opts.highpassFreq);
-    }
-
-    // 2. Low-pass (remove hiss)
-    if (opts.enableLowpass && opts.lowpassFreq > 0) {
-        filters << QStringLiteral("lowpass=f=%1").arg(opts.lowpassFreq);
+    // 1. High-pass (remove rumble) & 2. Low-pass (remove hiss)
+    const bool validBand = !(opts.enableHighpass && opts.enableLowpass
+                             && opts.highpassFreq > 0 && opts.lowpassFreq > 0
+                             && opts.highpassFreq >= opts.lowpassFreq);
+    if (validBand) {
+        if (opts.enableHighpass && opts.highpassFreq > 0) {
+            filters << QStringLiteral("highpass=f=%1").arg(opts.highpassFreq);
+        }
+        if (opts.enableLowpass && opts.lowpassFreq > 0) {
+            filters << QStringLiteral("lowpass=f=%1").arg(opts.lowpassFreq);
+        }
     }
 
     // 3. FFT Denoise (afftdn)
@@ -285,9 +289,11 @@ QStringList MediaFilterStudio::buildSamplePreviewCommand(const QString &inputPat
     }
 
     args << QStringLiteral("-c:v") << QStringLiteral("libx264")
+         << QStringLiteral("-pix_fmt") << QStringLiteral("yuv420p")
          << QStringLiteral("-preset") << QStringLiteral("ultrafast")
          << QStringLiteral("-crf") << QStringLiteral("18")
          << QStringLiteral("-c:a") << QStringLiteral("aac")
+         << QStringLiteral("-movflags") << QStringLiteral("+faststart")
          << outputPath;
 
     return args;

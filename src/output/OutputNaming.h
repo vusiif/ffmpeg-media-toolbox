@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QSet>
 #include <QString>
 
 class OutputNaming
@@ -19,4 +20,7 @@ public:
     // Ensures that the proposed file path does not collide with an existing file on disk.
     // If targetPath exists, appends _1, _2, etc. (e.g. output_1.mp4) until a free filename is found.
     static QString ensureUniquePath(const QString &targetPath);
+
+    // Ensures uniqueness against both the filesystem and an in-flight set of reserved paths.
+    static QString ensureUniquePath(const QString &targetPath, const QSet<QString> &reserved);
 };

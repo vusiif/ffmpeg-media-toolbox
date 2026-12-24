@@ -18,6 +18,7 @@ private slots:
     void outTimeComputesFractionAgainstDuration();
     void outTimeIsClampedToOne();
     void outTimeWithoutDurationStoresValueOnly();
+    void outTimeNAIsIgnored();
     void speedStripsUnitSuffix();
     void progressEndForcesFullFraction();
     void progressContinueDoesNotTouchFraction();
@@ -25,6 +26,9 @@ private slots:
     void realProcessFinishesOnceOnSuccess();
     void realProcessFinishesOnceOnFailure();
     void cancelStaysCancelledAndFinishesOnce();
+
+    void parseMagickMonitorLineClampsAndIgnoresNoise();
+    void noFFmpegProgressRunsDirectlyWithoutInjection();
 };
 
 namespace {
@@ -111,6 +115,18 @@ void FFmpegProcessTest::outTimeWithoutDurationStoresValueOnly()
                                               fraction));
     QCOMPARE(progress.outTimeUs, 123456);
     QCOMPARE(fraction, 0.25);
+}
+
+void FFmpegProcessTest::outTimeNAIsIgnored()
+{
+    FFmpegProgress progress;
+    progress.outTimeUs = 500000;
+    double fraction = 0.5;
+
+    QVERIFY(!FFmpegProcess::parseProgressLine(QStringLiteral("out_time_us=N/A"), progress, 10.0,
+                                              fraction));
+    QCOMPARE(progress.outTimeUs, 500000);
+    QCOMPARE(fraction, 0.5);
 }
 
 void FFmpegProcessTest::speedStripsUnitSuffix()
@@ -221,6 +237,63 @@ void FFmpegProcessTest::cancelStaysCancelledAndFinishesOnce()
 
     QTest::qWait(300);
     QCOMPARE(spy.count(), 1);
+}
+
+void FFmpegProcessTest::parseMagickMonitorLineClampsAndIgnoresNoise()
+{
+    double fraction = 0.0;
+    QVERIFY(!FFmpegProcess::parseMagickMonitorLine(QStringLiteral("unrelated log"), fraction));
+    QCOMPARE(fraction, 0.0);
+
+    QVERIFY(FFmpegProcess::parseMagickMonitorLine(QStringLiteral("Load/Image/test.png: 0% complete"), fraction));
+    QCOMPARE(fraction, 0.0);
+
+    QVERIFY(FFmpegProcess::parseMagickMonitorLine(QStringLiteral("Resize/Image/test.png: 42% complete"), fraction));
+    QVERIFY(qAbs(fraction - 0.42) < 0.0001);
+
+    QVERIFY(FFmpegProcess::parseMagickMonitorLine(QStringLiteral("Save/Image/out.png: 100% complete"), fraction));
+    QCOMPARE(fraction, 0.99);
+}
+
+void FFmpegProcessTest::noFFmpegProgressRunsDirectlyWithoutInjection()
+{
+    FFmpegProcess process;
+    QSignalSpy finishedSpy(&process, &FFmpegProcess::finished);
+    QSignalSpy logSpy(&process, &FFmpegProcess::logMessage);
+
+    double maxIntermediate = 0.0;
+    connect(&process, &FFmpegProcess::progressChanged, this, [&]() {
+        const double p = process.progress();
+        if (p < 1.0 && p > maxIntermediate) {
+            maxIntermediate = p;
+        }
+    });
+
+#ifdef Q_OS_WIN
+    const QString program = QStringLiteral("cmd.exe");
+    const QStringList args = {QStringLiteral("/c"),
+                              QStringLiteral("echo Load/Image: 42% complete & echo done")};
+#else
+    const QString program = QStringLiteral("sh");
+    const QStringList args = {QStringLiteral("-c"),
+                              QStringLiteral("echo 'Load/Image: 42% complete'; echo done")};
+#endif
+
+    QVERIFY(process.start(program, args, 0, false));
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 10000);
+    QCOMPARE(finishedSpy.at(0).at(0).toBool(), true);
+    QCOMPARE(process.state(), FFmpegProcess::State::Finished);
+    QCOMPARE(process.progress(), 1.0);
+    QVERIFY(qAbs(maxIntermediate - 0.42) < 0.001);
+
+    bool sawDone = false;
+    for (const auto &call : logSpy) {
+        if (call.at(0).toString().contains(QStringLiteral("done"))) {
+            sawDone = true;
+            break;
+        }
+    }
+    QVERIFY(sawDone);
 }
 
 QTEST_GUILESS_MAIN(FFmpegProcessTest)

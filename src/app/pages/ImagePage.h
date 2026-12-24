@@ -1,62 +1,58 @@
 #pragma once
 
-#include <QFutureWatcher>
-#include <QImage>
 #include <QWidget>
 
 class FFmpegLocator;
 class FFmpegCommandBuilder;
+class MagickLocator;
 class JobQueue;
-class QLabel;
+class QStackedWidget;
+class ElaPivot;
 class ElaText;
-class ElaPushButton;
 class ElaComboBox;
-class ElaSpinBox;
-class ElaCheckBox;
+
+class ImageConvertTab;
+class ImageBatchTab;
+class ImageEffectsTab;
+class ImageToolsTab;
 
 class ImagePage : public QWidget
 {
     Q_OBJECT
 
 public:
-    explicit ImagePage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
-                       JobQueue *queue, QWidget *parent = nullptr);
-    ~ImagePage() override;
+    explicit ImagePage(FFmpegLocator *locator,
+                       FFmpegCommandBuilder *builder,
+                       JobQueue *queue,
+                       MagickLocator *magickLocator = nullptr,
+                       QWidget *parent = nullptr);
+    ~ImagePage() override = default;
 
     void retranslateUi();
 
 private:
-    void browseInput();
-    void startPreview();
-    void addToQueue();
+    void updateMagickStatus();
+    void onEngineChanged(int index);
 
-    FFmpegLocator *m_locator;
-    FFmpegCommandBuilder *m_builder;
-    JobQueue *m_queue;
-
-    QString m_inputFile;
-    QFutureWatcher<QImage> *m_previewWatcher = nullptr;
+    FFmpegLocator *m_locator = nullptr;
+    FFmpegCommandBuilder *m_builder = nullptr;
+    JobQueue *m_queue = nullptr;
+    MagickLocator *m_magickLocator = nullptr;
 
     ElaText *m_titleLabel = nullptr;
-    ElaPushButton *m_browseButton = nullptr;
-    QLabel *m_previewLabel = nullptr;
-    ElaText *m_fileLabel = nullptr;
-    ElaText *m_formatCaption = nullptr;
-    ElaComboBox *m_formatCombo = nullptr;
-    ElaText *m_cropCaption = nullptr;
-    ElaSpinBox *m_cropX = nullptr;
-    ElaSpinBox *m_cropY = nullptr;
-    ElaSpinBox *m_cropW = nullptr;
-    ElaSpinBox *m_cropH = nullptr;
-    ElaText *m_resizeCaption = nullptr;
-    ElaSpinBox *m_resizeW = nullptr;
-    ElaSpinBox *m_resizeH = nullptr;
-    ElaText *m_rotateCaption = nullptr;
-    ElaComboBox *m_rotateCombo = nullptr;
-    ElaText *m_flipCaption = nullptr;
-    ElaCheckBox *m_flipH = nullptr;
-    ElaCheckBox *m_flipV = nullptr;
-    ElaText *m_qualityCaption = nullptr;
-    ElaSpinBox *m_qualitySpin = nullptr;
-    ElaPushButton *m_addButton = nullptr;
+    ElaText *m_engineCaption = nullptr;
+    ElaComboBox *m_engineCombo = nullptr;
+    ElaText *m_statusPill = nullptr;
+
+    ElaPivot *m_pivot = nullptr;
+    QStackedWidget *m_stackedWidget = nullptr;
+    QString m_convertTabTitle;
+    QString m_batchTabTitle;
+    QString m_effectsTabTitle;
+    QString m_toolsTabTitle;
+
+    ImageConvertTab *m_convertTab = nullptr;
+    ImageBatchTab *m_batchTab = nullptr;
+    ImageEffectsTab *m_effectsTab = nullptr;
+    ImageToolsTab *m_toolsTab = nullptr;
 };

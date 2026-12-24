@@ -1,3 +1,4 @@
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "pipeline/BatchPipeline.h"
@@ -11,6 +12,7 @@ private slots:
     void linearVideoFilterGeneration();
     void audioFilterGeneration();
     void commandGenerationStandard();
+    void commandGenerationCopySkipsFilters();
     void commandGenerationWithWatermark();
     void commandGenerationAudioOnly();
     void serializationRoundTrip();
@@ -83,6 +85,28 @@ void BatchPipelineTest::commandGenerationStandard()
     QCOMPARE(args.at(args.indexOf(QStringLiteral("-crf")) + 1), QStringLiteral("22"));
     QVERIFY(args.contains(QStringLiteral("-c:a")));
     QCOMPARE(args.at(args.indexOf(QStringLiteral("-c:a")) + 1), QStringLiteral("aac"));
+}
+
+void BatchPipelineTest::commandGenerationCopySkipsFilters()
+{
+    PipelineStep step;
+    step.enableScale = true;
+    step.scaleWidth = 1280;
+    step.scaleHeight = -2;
+    step.enableAudio = true;
+    step.volumeFactor = 1.5;
+    step.videoCodec = QStringLiteral("copy");
+    step.audioCodec = QStringLiteral("copy");
+    step.hwAccel = true;
+
+    BatchPipeline pipeline(QStringLiteral("CopyTest"), step);
+    const QStringList args = pipeline.buildCommand(QStringLiteral("in.mkv"), QStringLiteral("out.mp4"));
+
+    QVERIFY(!args.contains(QStringLiteral("-vf")));
+    QVERIFY(!args.contains(QStringLiteral("-af")));
+    QCOMPARE(args.at(args.indexOf(QStringLiteral("-c:v")) + 1), QStringLiteral("copy"));
+    QCOMPARE(args.at(args.indexOf(QStringLiteral("-c:a")) + 1), QStringLiteral("copy"));
+    QCOMPARE(args.at(args.indexOf(QStringLiteral("-c:s")) + 1), QStringLiteral("mov_text"));
 }
 
 void BatchPipelineTest::commandGenerationWithWatermark()
@@ -187,7 +211,9 @@ void BatchPipelineTest::serializationRoundTrip()
 
 void BatchPipelineTest::pipelineManagerTemplates()
 {
-    PipelineManager manager;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PipelineManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
     const QStringList names = manager.names();
     QVERIFY(names.size() >= 5);
 
@@ -198,6 +224,13 @@ void BatchPipelineTest::pipelineManagerTemplates()
     // Built-in deletion protection
     manager.remove(firstBuiltIn);
     QVERIFY(manager.names().contains(firstBuiltIn));
+
+    // Reject slashes and built-in shadowing
+    const int initialCount = manager.allTemplates().size();
+    manager.save(QStringLiteral("bad/name"), BatchPipeline());
+    manager.save(QStringLiteral("bad\\name"), BatchPipeline());
+    manager.save(firstBuiltIn, BatchPipeline());
+    QCOMPARE(manager.allTemplates().size(), initialCount);
 
     // Custom template save & load
     PipelineStep customStep;

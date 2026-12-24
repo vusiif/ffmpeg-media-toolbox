@@ -7,6 +7,7 @@ class FFmpegCapabilities;
 class RecentFiles;
 class JobQueue;
 class LanguageManager;
+class MagickLocator;
 class ElaText;
 class ElaPushButton;
 class ElaComboBox;
@@ -21,6 +22,7 @@ public:
     explicit SettingsPage(FFmpegLocator *locator, FFmpegCapabilities *caps,
                           RecentFiles *recentFiles, JobQueue *jobQueue,
                           LanguageManager *languageManager,
+                          MagickLocator *magickLocator = nullptr,
                           QWidget *parent = nullptr);
 
     void retranslateUi();
@@ -33,6 +35,7 @@ private:
     RecentFiles *m_recentFiles;
     JobQueue *m_jobQueue;
     LanguageManager *m_languageManager;
+    MagickLocator *m_magickLocator = nullptr;
 
     ElaText *m_titleLabel = nullptr;
 
@@ -50,6 +53,18 @@ private:
     ElaText *m_capsCaption = nullptr;
     ElaText *m_capsValue = nullptr;
     ElaPushButton *m_rescanButton = nullptr;
+
+    // ImageMagick Engine Card
+    ElaScrollPageArea *m_magickCard = nullptr;
+    ElaText *m_magickCardTitle = nullptr;
+    ElaText *m_magickStatusCaption = nullptr;
+    ElaText *m_magickStatusValue = nullptr;
+    ElaText *m_magickPathCaption = nullptr;
+    ElaText *m_magickPathValue = nullptr;
+    ElaText *m_magickVersionCaption = nullptr;
+    ElaText *m_magickVersionValue = nullptr;
+    ElaPushButton *m_magickBrowseButton = nullptr;
+    ElaPushButton *m_magickResetButton = nullptr;
 
     // Preferences Card
     ElaScrollPageArea *m_prefsCard = nullptr;

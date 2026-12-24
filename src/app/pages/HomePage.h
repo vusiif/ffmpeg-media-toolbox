@@ -6,6 +6,7 @@ class FFmpegLocator;
 class FFmpegCapabilities;
 class JobQueue;
 class UntruncLocator;
+class MagickLocator;
 class ElaScrollArea;
 class ElaScrollPageArea;
 class ElaText;
@@ -24,6 +25,8 @@ public:
                         QWidget *repairPage, QWidget *batchPage,
                         QWidget *queuePage);
 
+    void setMagickLocator(MagickLocator *locator);
+
     void retranslateUi();
 
 signals:
@@ -35,12 +38,14 @@ protected:
 private:
     void refreshHwStatus();
     void refreshUntruncStatus();
+    void refreshMagickStatus();
     void refreshQueueStatus();
 
     FFmpegLocator *m_locator;
     FFmpegCapabilities *m_caps;
     JobQueue *m_queue;
     UntruncLocator *m_untrunc;
+    MagickLocator *m_magick = nullptr;
 
     QWidget *m_convertPage = nullptr;
     QWidget *m_videoPage = nullptr;
@@ -65,6 +70,8 @@ private:
     ElaText *m_codecsValue = nullptr;
     ElaText *m_untruncCaption = nullptr;
     ElaText *m_untruncValue = nullptr;
+    ElaText *m_magickCaption = nullptr;
+    ElaText *m_magickValue = nullptr;
     ElaPushButton *m_rescanButton = nullptr;
 
     // Queue Status Card

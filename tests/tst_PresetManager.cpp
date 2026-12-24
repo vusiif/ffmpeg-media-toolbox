@@ -1,3 +1,4 @@
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "presets/PresetManager.h"
@@ -11,11 +12,14 @@ private slots:
     void isBuiltInProtectsFromRemoval();
     void loadBuiltInPresetValues();
     void saveAndRemoveCustomPreset();
+    void saveRejectsSlashesAndBuiltInShadowing();
 };
 
 void PresetManagerTest::builtInPresetsAvailable()
 {
-    PresetManager manager;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PresetManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
     const QStringList names = manager.names();
     QVERIFY(names.size() >= 7);
 
@@ -58,7 +62,9 @@ void PresetManagerTest::builtInPresetsAvailable()
 
 void PresetManagerTest::isBuiltInProtectsFromRemoval()
 {
-    PresetManager manager;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PresetManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
     const QStringList names = manager.names();
     QVERIFY(!names.isEmpty());
 
@@ -72,7 +78,9 @@ void PresetManagerTest::isBuiltInProtectsFromRemoval()
 
 void PresetManagerTest::loadBuiltInPresetValues()
 {
-    PresetManager manager;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PresetManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
     const QVariantMap wechat = manager.load(QStringLiteral("preset.scenario.wechat"));
     QCOMPARE(wechat.value(QStringLiteral("format")).toString(), QStringLiteral("mp4"));
     QCOMPARE(wechat.value(QStringLiteral("videoCodec")).toString(), QStringLiteral("H.264"));
@@ -88,7 +96,9 @@ void PresetManagerTest::loadBuiltInPresetValues()
 
 void PresetManagerTest::saveAndRemoveCustomPreset()
 {
-    PresetManager manager;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PresetManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
     const QString customName = QStringLiteral("My Test Custom Preset");
 
     QVariantMap values;
@@ -107,6 +117,25 @@ void PresetManagerTest::saveAndRemoveCustomPreset()
 
     manager.remove(customName);
     QVERIFY(!manager.names().contains(customName));
+}
+
+void PresetManagerTest::saveRejectsSlashesAndBuiltInShadowing()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    PresetManager manager(nullptr, tempDir.filePath(QStringLiteral("settings.ini")));
+
+    const QVariantMap values = {{QStringLiteral("format"), QStringLiteral("mkv")}};
+    const int initialCount = manager.allPresets().size();
+
+    manager.save(QStringLiteral("bad/name"), values);
+    manager.save(QStringLiteral("bad\\name"), values);
+    manager.save(QStringLiteral("preset.scenario.wechat"), values);
+    manager.save(manager.names().first(), values);
+
+    QCOMPARE(manager.allPresets().size(), initialCount);
+    QCOMPARE(manager.load(QStringLiteral("preset.scenario.wechat")).value(QStringLiteral("format")).toString(),
+             QStringLiteral("mp4"));
 }
 
 QTEST_GUILESS_MAIN(PresetManagerTest)

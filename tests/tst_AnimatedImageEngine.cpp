@@ -41,6 +41,21 @@ void tst_AnimatedImageEngine::testDefaultConfig()
     cfg.reset();
     QVERIFY(!cfg.isModified());
     QCOMPARE(cfg.fps, 15);
+
+    cfg.webpQuality = 88;
+    QVERIFY(cfg.isModified());
+    cfg.reset();
+    cfg.webpLossless = true;
+    QVERIFY(cfg.isModified());
+    cfg.reset();
+    cfg.diffModeRectangle = false;
+    QVERIFY(cfg.isModified());
+    cfg.reset();
+    cfg.startSec = 1.0;
+    QVERIFY(cfg.isModified());
+    cfg.reset();
+    cfg.durationSec = 5.0;
+    QVERIFY(cfg.isModified());
 }
 
 void tst_AnimatedImageEngine::testDitherModes()
@@ -90,7 +105,7 @@ void tst_AnimatedImageEngine::testWebPAndApngFilterGraph()
 
     QString fg = AnimatedImageEngine::buildFilterGraph(cfg);
     QVERIFY(fg.contains(QStringLiteral("fps=20")));
-    QVERIFY(fg.contains(QStringLiteral("scale=360:-1:flags=lanczos")));
+    QVERIFY(fg.contains(QStringLiteral("scale=360:-2:flags=lanczos")));
     QVERIFY(!fg.contains(QStringLiteral("palettegen")));
 
     cfg.format = OutputFormat::APNG;
@@ -165,15 +180,23 @@ void tst_AnimatedImageEngine::testBuildCommand()
     QVERIFY(cmd.contains(QStringLiteral("C:/video.mp4")));
     QVERIFY(cmd.contains(QStringLiteral("-t")));
     QVERIFY(cmd.contains(QStringLiteral("00:00:02.000")));
+    // -t must be placed BEFORE -i so PingPong reverse half and speedMultiplier are not truncated.
+    QVERIFY(cmd.indexOf(QStringLiteral("-t")) < cmd.indexOf(QStringLiteral("-i")));
     QVERIFY(cmd.contains(QStringLiteral("-filter_complex")));
     QVERIFY(cmd.contains(QStringLiteral("-loop")));
     QVERIFY(cmd.contains(QStringLiteral("0")));
     QCOMPARE(cmd.last(), QStringLiteral("C:/anim.gif"));
 
-    // WebP command
+    // GIF play-once keeps -loop -1
+    cfg.loopCount = -1;
+    cmd = AnimatedImageEngine::buildCommand(QStringLiteral("a.mp4"), QStringLiteral("b.gif"), cfg);
+    QCOMPARE(cmd.at(cmd.indexOf(QStringLiteral("-loop")) + 1), QStringLiteral("-1"));
+
+    // WebP command: play-once maps -1 -> 1; PingPong maps [outv]
     cfg.format = OutputFormat::WebP;
     cfg.webpLossless = false;
     cfg.webpQuality = 80;
+    cfg.direction = PlaybackDirection::PingPong;
     cmd = AnimatedImageEngine::buildCommand(QStringLiteral("a.mp4"), QStringLiteral("b.webp"), cfg);
     QVERIFY(cmd.contains(QStringLiteral("-vcodec")));
     QVERIFY(cmd.contains(QStringLiteral("libwebp")));
@@ -181,13 +204,19 @@ void tst_AnimatedImageEngine::testBuildCommand()
     QVERIFY(cmd.contains(QStringLiteral("0")));
     QVERIFY(cmd.contains(QStringLiteral("-q:v")));
     QVERIFY(cmd.contains(QStringLiteral("80")));
+    QCOMPARE(cmd.at(cmd.indexOf(QStringLiteral("-loop")) + 1), QStringLiteral("1"));
+    QVERIFY(cmd.contains(QStringLiteral("-map")));
+    QVERIFY(cmd.contains(QStringLiteral("[outv]")));
 
-    // APNG command
+    // APNG command: play-once maps -1 -> 1
     cfg.format = OutputFormat::APNG;
     cmd = AnimatedImageEngine::buildCommand(QStringLiteral("a.mp4"), QStringLiteral("b.png"), cfg);
     QVERIFY(cmd.contains(QStringLiteral("-vcodec")));
     QVERIFY(cmd.contains(QStringLiteral("apng")));
     QVERIFY(cmd.contains(QStringLiteral("-plays")));
+    QCOMPARE(cmd.at(cmd.indexOf(QStringLiteral("-plays")) + 1), QStringLiteral("1"));
+    QVERIFY(cmd.contains(QStringLiteral("-map")));
+    QVERIFY(cmd.contains(QStringLiteral("[outv]")));
 }
 
 QTEST_MAIN(tst_AnimatedImageEngine)

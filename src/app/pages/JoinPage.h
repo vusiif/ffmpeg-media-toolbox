@@ -5,6 +5,7 @@
 
 class FFmpegLocator;
 class FFmpegCommandBuilder;
+class MagickLocator;
 class JobQueue;
 class ElaListView;
 class QStringListModel;
@@ -18,8 +19,11 @@ class JoinPage : public QWidget
     Q_OBJECT
 
 public:
-    explicit JoinPage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
-                       JobQueue *queue, QWidget *parent = nullptr);
+    explicit JoinPage(FFmpegLocator *locator,
+                      FFmpegCommandBuilder *builder,
+                      JobQueue *queue,
+                      MagickLocator *magickLocator = nullptr,
+                      QWidget *parent = nullptr);
 
     void retranslateUi();
 
@@ -34,9 +38,10 @@ private:
     void addToQueue();
     void updateModeVisibility();
 
-    FFmpegLocator *m_locator;
-    FFmpegCommandBuilder *m_builder;
-    JobQueue *m_queue;
+    FFmpegLocator *m_locator = nullptr;
+    FFmpegCommandBuilder *m_builder = nullptr;
+    JobQueue *m_queue = nullptr;
+    MagickLocator *m_magickLocator = nullptr;
 
     QStringList m_inputFiles;
 
@@ -46,6 +51,8 @@ private:
     QStringListModel *m_fileModel = nullptr;
     ElaPushButton *m_addButton = nullptr;
     ElaPushButton *m_removeButton = nullptr;
+    ElaText *m_engineCaption = nullptr;
+    ElaComboBox *m_engineCombo = nullptr;
     ElaText *m_modeCaption = nullptr;
     ElaComboBox *m_modeCombo = nullptr;
     ElaText *m_colsCaption = nullptr;

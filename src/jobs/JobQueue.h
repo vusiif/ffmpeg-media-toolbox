@@ -9,6 +9,8 @@
 #include "Job.h"
 #include "JobListModel.h"
 
+class QTimer;
+
 class FFmpegLocator;
 class FFmpegCommandBuilder;
 class FFmpegProcess;
@@ -46,6 +48,7 @@ public:
 
     bool loadPersistence();
     bool savePersistence() const;
+    void flushPersistence();
 
     Q_INVOKABLE void addJob(Job *job);
     Q_INVOKABLE void addJobs(const QList<Job*> &jobs);
@@ -86,6 +89,8 @@ private slots:
 private:
     void startJob(Job *job);
     void startStep(Job *job, FFmpegProcess *process);
+    void scheduleSavePersistence();
+    void scheduleQueuedStartNext();
     int runningJobCount() const;
 
     const FFmpegLocator *m_locator;
@@ -95,8 +100,13 @@ private:
 
     int m_maxConcurrent = 1;
     bool m_isPaused = false;
+    bool m_inDispatch = false;
+    bool m_dispatchPending = false;
+    bool m_queuedDispatchScheduled = false;
+    mutable bool m_persistenceDirty = false;
     PostQueueAction m_postAction = PostQueueAction::None;
     QString m_storagePath;
+    QTimer *m_saveTimer = nullptr;
     QMap<QUuid, FFmpegProcess*> m_processes;
     struct SequenceState {
         int index = 0;

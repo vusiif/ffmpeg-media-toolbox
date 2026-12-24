@@ -18,6 +18,8 @@ private slots:
     void testBuildExtractArgsWithoutCover();
     void testBuildExtractArgsWithCoverMp3();
     void testBuildExtractArgsWithCoverFlac();
+    void testBuildExtractArgsCoverUnsupportedFormats();
+    void testVolumeBeforeLoudnorm();
     void testBuildCoverExtractArgs();
 };
 
@@ -126,6 +128,8 @@ void tst_AudioTagEngine::testBuildExtractArgsWithoutCover()
     QVERIFY(args.contains(QStringLiteral("44100")));
     QVERIFY(args.contains(QStringLiteral("title=Live Concert")));
     QVERIFY(args.contains(QStringLiteral("artist=Symphony Orchestra")));
+    QVERIFY(args.contains(QStringLiteral("-id3v2_version")));
+    QCOMPARE(args.at(args.indexOf(QStringLiteral("-id3v2_version")) + 1), QStringLiteral("3"));
     QCOMPARE(args.last(), QStringLiteral("C:/audio/concert.mp3"));
 }
 
@@ -174,6 +178,37 @@ void tst_AudioTagEngine::testBuildExtractArgsWithCoverFlac()
     QVERIFY(args.contains(QStringLiteral("attached_pic")));
 }
 
+void tst_AudioTagEngine::testBuildExtractArgsCoverUnsupportedFormats()
+{
+    for (AudioFormat fmt : {AudioFormat::WAV, AudioFormat::AAC, AudioFormat::OGG, AudioFormat::OPUS}) {
+        AudioExtractOptions opts;
+        opts.format = fmt;
+        opts.metadata.coverImagePath = QStringLiteral("C:/music/cover.jpg");
+        const QStringList args = AudioTagEngine::buildExtractCommand(
+            QStringLiteral("C:/music/in.wav"),
+            QStringLiteral("C:/music/out.") + AudioTagEngine::formatToString(fmt),
+            opts);
+        QCOMPARE(args.count(QStringLiteral("-i")), 1);
+        QVERIFY(!args.contains(QStringLiteral("1:0")));
+        QVERIFY(!args.contains(QStringLiteral("-disposition:v:0")));
+        QVERIFY(!args.contains(QStringLiteral("-c:v")));
+    }
+}
+
+void tst_AudioTagEngine::testVolumeBeforeLoudnorm()
+{
+    AudioExtractOptions opts;
+    opts.format = AudioFormat::MP3;
+    opts.volumeGain = 1.5;
+    opts.normalizeLoudness = true;
+    const QStringList args = AudioTagEngine::buildExtractCommand(
+        QStringLiteral("C:/music/in.wav"), QStringLiteral("C:/music/out.mp3"), opts);
+    const int afIdx = args.indexOf(QStringLiteral("-af"));
+    QVERIFY(afIdx >= 0);
+    const QString af = args.at(afIdx + 1);
+    QVERIFY(af.indexOf(QStringLiteral("volume=")) < af.indexOf(QStringLiteral("loudnorm=")));
+}
+
 void tst_AudioTagEngine::testBuildCoverExtractArgs()
 {
     QStringList args = AudioTagEngine::buildCoverExtractCommand(
@@ -183,9 +218,13 @@ void tst_AudioTagEngine::testBuildCoverExtractArgs()
 
     QVERIFY(args.contains(QStringLiteral("-i")));
     QVERIFY(args.contains(QStringLiteral("C:/music/album.flac")));
+    QVERIFY(args.contains(QStringLiteral("-map")));
+    QVERIFY(args.contains(QStringLiteral("0:v:m:disposition:attached_pic")));
     QVERIFY(args.contains(QStringLiteral("-an")));
     QVERIFY(args.contains(QStringLiteral("-vcodec")));
     QVERIFY(args.contains(QStringLiteral("copy")));
+    QVERIFY(args.contains(QStringLiteral("-frames:v")));
+    QVERIFY(args.contains(QStringLiteral("1")));
     QCOMPARE(args.last(), QStringLiteral("C:/music/extracted_cover.jpg"));
 }
 

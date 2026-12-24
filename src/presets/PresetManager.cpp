@@ -6,22 +6,32 @@
 #include <QSettings>
 
 namespace {
-QSettings &settings()
-{
-    static QSettings s(AppSettings::organization(), AppSettings::application());
-    return s;
-}
-
 QString localizedOrFallback(const QString &key, const QString &fallback)
 {
     const QString text = trId(key.toUtf8().constData());
     return (text == key || text.isEmpty()) ? fallback : text;
 }
+
+bool isValidUserName(const QString &trimmedName)
+{
+    return !trimmedName.isEmpty() &&
+           !trimmedName.contains(QLatin1Char('/')) &&
+           !trimmedName.contains(QLatin1Char('\\'));
+}
 } // namespace
 
-PresetManager::PresetManager(QObject *parent)
+PresetManager::PresetManager(QObject *parent, const QString &settingsFilePath)
     : QObject(parent)
+    , m_settingsFilePath(settingsFilePath)
 {
+}
+
+std::unique_ptr<QSettings> PresetManager::makeSettings() const
+{
+    if (!m_settingsFilePath.isEmpty()) {
+        return std::make_unique<QSettings>(m_settingsFilePath, QSettings::IniFormat);
+    }
+    return std::make_unique<QSettings>(AppSettings::organization(), AppSettings::application());
 }
 
 QList<PresetManager::PresetInfo> PresetManager::defaultBuiltInPresets()
@@ -150,22 +160,23 @@ QList<PresetManager::PresetInfo> PresetManager::allPresets() const
 {
     QList<PresetInfo> list = defaultBuiltInPresets();
 
-    settings().beginGroup(QStringLiteral("presets"));
-    const QStringList userGroups = settings().childGroups();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("presets"));
+    const QStringList userGroups = s->childGroups();
     for (const QString &ug : userGroups) {
-        settings().beginGroup(ug);
+        s->beginGroup(ug);
         PresetInfo p;
         p.id = ug;
         p.name = ug;
         p.isBuiltIn = false;
-        const QStringList keys = settings().childKeys();
+        const QStringList keys = s->childKeys();
         for (const QString &k : keys) {
-            p.values.insert(k, settings().value(k));
+            p.values.insert(k, s->value(k));
         }
-        settings().endGroup();
+        s->endGroup();
         list.append(p);
     }
-    settings().endGroup();
+    s->endGroup();
 
     return list;
 }
@@ -190,9 +201,10 @@ QStringList PresetManager::names() const
         list.append(p.name);
     }
 
-    settings().beginGroup(QStringLiteral("presets"));
-    const QStringList userGroups = settings().childGroups();
-    settings().endGroup();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("presets"));
+    const QStringList userGroups = s->childGroups();
+    s->endGroup();
 
     for (const QString &ug : userGroups) {
         if (!list.contains(ug)) {
@@ -204,16 +216,19 @@ QStringList PresetManager::names() const
 
 void PresetManager::save(const QString &name, const QVariantMap &values)
 {
-    if (name.trimmed().isEmpty()) return;
+    const QString trimmed = name.trimmed();
+    if (!isValidUserName(trimmed) || isBuiltIn(trimmed)) return;
 
-    settings().beginGroup(QStringLiteral("presets"));
-    settings().beginGroup(name.trimmed());
-    settings().remove(QString());
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("presets"));
+    s->beginGroup(trimmed);
+    s->remove(QString());
     for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
-        settings().setValue(it.key(), it.value());
+        s->setValue(it.key(), it.value());
     }
-    settings().endGroup();
-    settings().endGroup();
+    s->endGroup();
+    s->endGroup();
+    s->sync();
     emit presetsChanged();
 }
 
@@ -229,14 +244,15 @@ QVariantMap PresetManager::load(const QString &name) const
     }
 
     QVariantMap map;
-    settings().beginGroup(QStringLiteral("presets"));
-    settings().beginGroup(name);
-    const QStringList keys = settings().childKeys();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("presets"));
+    s->beginGroup(name);
+    const QStringList keys = s->childKeys();
     for (const QString &key : keys) {
-        map.insert(key, settings().value(key));
+        map.insert(key, s->value(key));
     }
-    settings().endGroup();
-    settings().endGroup();
+    s->endGroup();
+    s->endGroup();
     return map;
 }
 
@@ -246,8 +262,10 @@ void PresetManager::remove(const QString &name)
         return; // Built-in presets are protected from deletion
     }
 
-    settings().beginGroup(QStringLiteral("presets"));
-    settings().remove(name);
-    settings().endGroup();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("presets"));
+    s->remove(name);
+    s->endGroup();
+    s->sync();
     emit presetsChanged();
 }

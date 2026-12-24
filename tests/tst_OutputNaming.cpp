@@ -1,4 +1,5 @@
 #include <QRegularExpression>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "output/OutputNaming.h"
@@ -23,6 +24,7 @@ private slots:
     void defaultStampIsGenerated();
     void ensureUniquePathReturnsSameWhenFileDoesNotExist();
     void ensureUniquePathAppendsIndexWhenFileExists();
+    void ensureUniquePathRespectsReservedSet();
     void pathTraversalIsNeutralized();
 };
 
@@ -104,20 +106,24 @@ void OutputNamingTest::defaultStampIsGenerated()
 
 void OutputNamingTest::ensureUniquePathReturnsSameWhenFileDoesNotExist()
 {
-    const QString nonExistent = QDir::tempPath() + QStringLiteral("/ffmedia_test_unique_nonexistent_xyz123.mp4");
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString nonExistent = tempDir.filePath(QStringLiteral("unique_nonexistent_xyz123.mp4"));
     QCOMPARE(OutputNaming::ensureUniquePath(nonExistent), nonExistent);
 }
 
 void OutputNamingTest::ensureUniquePathAppendsIndexWhenFileExists()
 {
-    const QString base = QDir::tempPath() + QStringLiteral("/ffmedia_collision_test.mp4");
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString base = tempDir.filePath(QStringLiteral("collision_test.mp4"));
     QFile f1(base);
     QVERIFY(f1.open(QIODevice::WriteOnly));
     f1.write("test1");
     f1.close();
 
     const QString unique1 = OutputNaming::ensureUniquePath(base);
-    QCOMPARE(unique1, QDir::tempPath() + QStringLiteral("/ffmedia_collision_test_1.mp4"));
+    QCOMPARE(unique1, tempDir.filePath(QStringLiteral("collision_test_1.mp4")));
 
     QFile f2(unique1);
     QVERIFY(f2.open(QIODevice::WriteOnly));
@@ -125,10 +131,23 @@ void OutputNamingTest::ensureUniquePathAppendsIndexWhenFileExists()
     f2.close();
 
     const QString unique2 = OutputNaming::ensureUniquePath(base);
-    QCOMPARE(unique2, QDir::tempPath() + QStringLiteral("/ffmedia_collision_test_2.mp4"));
+    QCOMPARE(unique2, tempDir.filePath(QStringLiteral("collision_test_2.mp4")));
+}
 
-    f1.remove();
-    f2.remove();
+void OutputNamingTest::ensureUniquePathRespectsReservedSet()
+{
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString base = tempDir.filePath(QStringLiteral("batch_clip.mp4"));
+    QSet<QString> reserved;
+    reserved.insert(base);
+
+    const QString unique1 = OutputNaming::ensureUniquePath(base, reserved);
+    QCOMPARE(unique1, tempDir.filePath(QStringLiteral("batch_clip_1.mp4")));
+
+    reserved.insert(unique1);
+    const QString unique2 = OutputNaming::ensureUniquePath(base, reserved);
+    QCOMPARE(unique2, tempDir.filePath(QStringLiteral("batch_clip_2.mp4")));
 }
 
 void OutputNamingTest::pathTraversalIsNeutralized()

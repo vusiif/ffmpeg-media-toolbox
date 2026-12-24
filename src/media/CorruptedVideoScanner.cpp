@@ -301,6 +301,13 @@ bool CorruptedVideoScanner::startScan(const QString &filePath, double totalDurat
         return false;
     }
 
+    if (!m_locator || m_locator->ffmpegPath().isEmpty()) {
+        m_running = false;
+        emit runningChanged(false);
+        emit scanFinished(false, {});
+        return false;
+    }
+
     m_totalDuration = totalDuration;
     m_options = options;
     m_progress = 0.0;
@@ -447,120 +454,162 @@ void CorruptedVideoScanner::finalizeCurrentSegment()
     m_hasActiveSegment = false;
 }
 
+void CorruptedVideoScanner::processStdoutLine(const QString &line)
+{
+    if (line.startsWith(QLatin1String("out_time_us="))) {
+        const QString value = line.mid(12).trimmed();
+        if (value == QLatin1String("N/A")) {
+            return;
+        }
+        bool ok = false;
+        const qint64 us = value.toLongLong(&ok);
+        if (!ok || us < 0) {
+            return;
+        }
+        m_currentDecodeTime = us / 1000000.0;
+        if (m_totalDuration > 0.0) {
+            m_progress = qBound(0.0, m_currentDecodeTime / m_totalDuration, 1.0);
+            emit progressChanged(m_progress);
+        }
+    } else if (line == QLatin1String("progress=end")) {
+        m_progress = 1.0;
+        emit progressChanged(1.0);
+    }
+}
+
+void CorruptedVideoScanner::processStderrLine(const QString &line)
+{
+    if (line.isEmpty()) return;
+    emit logMessage(line);
+
+    // 1. Silence detection
+    if (line.contains(QLatin1String("silencedetect"))) {
+        double start = 0.0, end = 0.0, dur = 0.0;
+        bool isStart = false;
+        if (parseSilenceDetect(line, start, end, dur, isStart)) {
+            if (isStart) {
+                m_activeSilenceStart = start;
+            } else {
+                const double s = (m_activeSilenceStart >= 0.0) ? m_activeSilenceStart : qMax(0.0, end - dur);
+                m_activeSilenceStart = -1.0;
+                CorruptedSegment seg;
+                seg.type = QCIssueType::Silence;
+                seg.start = s;
+                seg.end = end;
+                seg.errorMsg = QStringLiteral("Silence detected (%1s)").arg(QString::number(end - s, 'f', 2));
+                m_segments.append(seg);
+                emit segmentDiscovered(seg);
+            }
+        }
+        return;
+    }
+
+    // 2. Black frame detection
+    if (line.contains(QLatin1String("blackdetect"))) {
+        double start = 0.0, end = 0.0, dur = 0.0;
+        if (parseBlackDetect(line, start, end, dur)) {
+            CorruptedSegment seg;
+            seg.type = QCIssueType::BlackFrame;
+            seg.start = start;
+            seg.end = end;
+            seg.errorMsg = QStringLiteral("Black frame detected (%1s)").arg(QString::number(end - start, 'f', 2));
+            m_segments.append(seg);
+            emit segmentDiscovered(seg);
+        }
+        return;
+    }
+
+    // 3. Freeze frame detection
+    if (line.contains(QLatin1String("freezedetect"))) {
+        QRegularExpressionMatch matchDur = s_freezeDurationRegex.match(line);
+        if (matchDur.hasMatch()) {
+            m_activeFreezeDuration = matchDur.captured(1).toDouble();
+        }
+        double start = 0.0, end = 0.0, dur = 0.0;
+        bool isStart = false;
+        if (parseFreezeDetect(line, start, end, dur, isStart)) {
+            if (isStart) {
+                m_activeFreezeStart = start;
+                m_activeFreezeDuration = 0.0;
+            } else if (end >= 0.0) {
+                const double effectiveDur = (dur > 0.0) ? dur : m_activeFreezeDuration;
+                const double s = (m_activeFreezeStart >= 0.0) ? m_activeFreezeStart : qMax(0.0, end - effectiveDur);
+                m_activeFreezeStart = -1.0;
+                m_activeFreezeDuration = 0.0;
+                CorruptedSegment seg;
+                seg.type = QCIssueType::FreezeFrame;
+                seg.start = s;
+                seg.end = end;
+                seg.errorMsg = QStringLiteral("Freeze frame detected (%1s)").arg(QString::number(end - s, 'f', 2));
+                m_segments.append(seg);
+                emit segmentDiscovered(seg);
+            }
+        }
+        return;
+    }
+
+    // 4. Decode errors (if enabled)
+    if (m_options.checkDecodeErrors && s_errorKeywordRegex.match(line).hasMatch()) {
+        if (!line.startsWith(QLatin1String("Input #")) &&
+            !line.startsWith(QLatin1String("Output #")) &&
+            !line.startsWith(QLatin1String("Stream #")) &&
+            !line.startsWith(QLatin1String("configuration:")) &&
+            !line.startsWith(QLatin1String("built with"))) {
+            double t = extractTimestampFromLine(line);
+            if (t < 0.0) {
+                t = m_currentDecodeTime;
+            }
+            recordError(t, line);
+        }
+    }
+}
+
+void CorruptedVideoScanner::flushBuffers()
+{
+    const QString outTail = QString::fromUtf8(m_stdoutBuffer).trimmed();
+    m_stdoutBuffer.clear();
+    if (!outTail.isEmpty()) {
+        processStdoutLine(outTail);
+    }
+
+    const QString errTail = QString::fromUtf8(m_stderrBuffer).trimmed();
+    m_stderrBuffer.clear();
+    if (!errTail.isEmpty()) {
+        processStderrLine(errTail);
+    }
+}
+
 void CorruptedVideoScanner::onReadyReadStdout()
 {
-    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    m_stdoutBuffer.append(m_process->readAllStandardOutput());
 
     int newlineIdx;
-    while ((newlineIdx = m_stdoutBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
-        const QString line = m_stdoutBuffer.left(newlineIdx).trimmed();
-        m_stdoutBuffer = m_stdoutBuffer.mid(newlineIdx + 1);
-
-        if (line.startsWith(QLatin1String("out_time_us="))) {
-            const qint64 us = line.mid(12).toLongLong();
-            m_currentDecodeTime = us / 1000000.0;
-            if (m_totalDuration > 0.0) {
-                m_progress = qBound(0.0, m_currentDecodeTime / m_totalDuration, 1.0);
-                emit progressChanged(m_progress);
-            }
-        } else if (line == QLatin1String("progress=end")) {
-            m_progress = 1.0;
-            emit progressChanged(1.0);
-        }
+    while ((newlineIdx = m_stdoutBuffer.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_stdoutBuffer.left(newlineIdx)).trimmed();
+        m_stdoutBuffer.remove(0, newlineIdx + 1);
+        processStdoutLine(line);
     }
 }
 
 void CorruptedVideoScanner::onReadyReadStderr()
 {
-    m_stderrBuffer.append(QString::fromUtf8(m_process->readAllStandardError()));
+    m_stderrBuffer.append(m_process->readAllStandardError());
 
     int newlineIdx;
-    while ((newlineIdx = m_stderrBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
-        const QString line = m_stderrBuffer.left(newlineIdx).trimmed();
-        m_stderrBuffer = m_stderrBuffer.mid(newlineIdx + 1);
-
-        if (line.isEmpty()) continue;
-        emit logMessage(line);
-
-        // 1. Silence detection
-        if (line.contains(QLatin1String("silencedetect"))) {
-            double start = 0.0, end = 0.0, dur = 0.0;
-            bool isStart = false;
-            if (parseSilenceDetect(line, start, end, dur, isStart)) {
-                if (isStart) {
-                    m_activeSilenceStart = start;
-                } else {
-                    const double s = (m_activeSilenceStart >= 0.0) ? m_activeSilenceStart : qMax(0.0, end - dur);
-                    m_activeSilenceStart = -1.0;
-                    CorruptedSegment seg;
-                    seg.type = QCIssueType::Silence;
-                    seg.start = s;
-                    seg.end = end;
-                    seg.errorMsg = QStringLiteral("Silence detected (%1s)").arg(QString::number(end - s, 'f', 2));
-                    m_segments.append(seg);
-                    emit segmentDiscovered(seg);
-                }
-            }
-            continue;
-        }
-
-        // 2. Black frame detection
-        if (line.contains(QLatin1String("blackdetect"))) {
-            double start = 0.0, end = 0.0, dur = 0.0;
-            if (parseBlackDetect(line, start, end, dur)) {
-                CorruptedSegment seg;
-                seg.type = QCIssueType::BlackFrame;
-                seg.start = start;
-                seg.end = end;
-                seg.errorMsg = QStringLiteral("Black frame detected (%1s)").arg(QString::number(end - start, 'f', 2));
-                m_segments.append(seg);
-                emit segmentDiscovered(seg);
-            }
-            continue;
-        }
-
-        // 3. Freeze frame detection
-        if (line.contains(QLatin1String("freezedetect"))) {
-            double start = 0.0, end = 0.0, dur = 0.0;
-            bool isStart = false;
-            if (parseFreezeDetect(line, start, end, dur, isStart)) {
-                if (isStart) {
-                    m_activeFreezeStart = start;
-                } else if (end >= 0.0) {
-                    const double s = (m_activeFreezeStart >= 0.0) ? m_activeFreezeStart : qMax(0.0, end - dur);
-                    m_activeFreezeStart = -1.0;
-                    CorruptedSegment seg;
-                    seg.type = QCIssueType::FreezeFrame;
-                    seg.start = s;
-                    seg.end = end;
-                    seg.errorMsg = QStringLiteral("Freeze frame detected (%1s)").arg(QString::number(end - s, 'f', 2));
-                    m_segments.append(seg);
-                    emit segmentDiscovered(seg);
-                }
-            }
-            continue;
-        }
-
-        // 4. Decode errors (if enabled)
-        if (m_options.checkDecodeErrors && s_errorKeywordRegex.match(line).hasMatch()) {
-            if (!line.startsWith(QLatin1String("Input #")) &&
-                !line.startsWith(QLatin1String("Output #")) &&
-                !line.startsWith(QLatin1String("Stream #")) &&
-                !line.startsWith(QLatin1String("configuration:")) &&
-                !line.startsWith(QLatin1String("built with"))) {
-                double t = extractTimestampFromLine(line);
-                if (t < 0.0) {
-                    t = m_currentDecodeTime;
-                }
-                recordError(t, line);
-            }
-        }
+    while ((newlineIdx = m_stderrBuffer.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_stderrBuffer.left(newlineIdx)).trimmed();
+        m_stderrBuffer.remove(0, newlineIdx + 1);
+        processStderrLine(line);
     }
 }
 
 void CorruptedVideoScanner::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    Q_UNUSED(exitCode)
+    // Drain any unread bytes and trailing lines without newline
+    onReadyReadStdout();
+    onReadyReadStderr();
+    flushBuffers();
+
     finalizeCurrentSegment();
 
     // Finalize pending silence if video ended while silent
@@ -601,9 +650,11 @@ void CorruptedVideoScanner::onProcessFinished(int exitCode, QProcess::ExitStatus
     m_running = false;
     emit runningChanged(false);
 
-    const bool success = (exitStatus == QProcess::NormalExit);
-    m_progress = 1.0;
-    emit progressChanged(1.0);
+    const bool success = (exitStatus == QProcess::NormalExit && exitCode == 0);
+    if (success) {
+        m_progress = 1.0;
+        emit progressChanged(1.0);
+    }
     emit scanFinished(success, m_segments);
 }
 

@@ -35,8 +35,13 @@ void tst_MediaFilterStudio::testCompileVideoFiltersLUT()
 
     const QString vf = MediaFilterStudio::compileVideoFilters(opts);
     QVERIFY(vf.contains(QStringLiteral("lut3d=")));
-    QVERIFY(vf.contains(QStringLiteral("C:/LUTs/Cinematic.cube")));
+    QVERIFY(vf.contains(QStringLiteral("C\\:/LUTs/Cinematic.cube")));
     QVERIFY(vf.contains(QStringLiteral("interp=tetrahedral")));
+
+    // Verify single quote escaping uses '\'' (av_get_token safe)
+    opts.lutFilePath = QStringLiteral("C:\\O'Brien\\look.cube");
+    const QString vfQuote = MediaFilterStudio::compileVideoFilters(opts);
+    QVERIFY(vfQuote.contains(QStringLiteral("O'\\''Brien/look.cube")));
 }
 
 void tst_MediaFilterStudio::testCompileVideoFiltersEQ()
@@ -107,6 +112,16 @@ void tst_MediaFilterStudio::testCompileAudioFiltersDenoiseAndEQ()
     QVERIFY(af.contains(QStringLiteral("lowpass=f=12000")));
     QVERIFY(af.contains(QStringLiteral("afftdn=nr=15.0:nf=-50:tn=1")));
     QVERIFY(af.contains(QStringLiteral("volume=3.5dB")));
+
+    // Conflicting bandpass (highpass >= lowpass) should be dropped
+    AudioFxOptions badBand;
+    badBand.enableHighpass = true;
+    badBand.highpassFreq = 5000;
+    badBand.enableLowpass = true;
+    badBand.lowpassFreq = 200;
+    const QString badAf = MediaFilterStudio::compileAudioFilters(badBand);
+    QVERIFY(!badAf.contains(QStringLiteral("highpass=")));
+    QVERIFY(!badAf.contains(QStringLiteral("lowpass=")));
 }
 
 void tst_MediaFilterStudio::testColorPresets()
@@ -161,7 +176,11 @@ void tst_MediaFilterStudio::testSamplePreviewCommand()
     QVERIFY(args.contains(QStringLiteral("-vf")));
     QVERIFY(args.contains(QStringLiteral("-af")));
     QVERIFY(args.contains(QStringLiteral("libx264")));
+    QVERIFY(args.contains(QStringLiteral("-pix_fmt")));
+    QVERIFY(args.contains(QStringLiteral("yuv420p")));
     QVERIFY(args.contains(QStringLiteral("ultrafast")));
+    QVERIFY(args.contains(QStringLiteral("-movflags")));
+    QVERIFY(args.contains(QStringLiteral("+faststart")));
     QCOMPARE(args.last(), QStringLiteral("out.mp4"));
 }
 

@@ -32,17 +32,26 @@ public:
     void applyPipelineStepToUi(const PipelineStep &step);
 
     void refreshPipelineTemplates();
+    void saveTemplateWithBaseSettings(const QString &format,
+                                      const QString &vcodec,
+                                      const QString &acodec,
+                                      int crf,
+                                      const QString &audioBitrate = QString(),
+                                      const QString &speedPreset = QString(),
+                                      bool hwAccel = false);
     void retranslateUi();
 
 signals:
     void baseSettingsChanged(const QString &format, const QString &vcodec, const QString &acodec, int crf);
     void pipelineChanged();
+    void saveTemplateRequested();
 
 private slots:
     void onLoadTemplateClicked(const QString &name);
     void onSaveTemplateClicked();
     void onDeleteTemplateClicked();
     void onBrowseWatermark();
+    void onCropPresetChanged(int index);
 
 private:
     PipelineManager *m_pipelineManager = nullptr;

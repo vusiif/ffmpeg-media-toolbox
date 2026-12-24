@@ -1,5 +1,7 @@
 #include "JoinPage.h"
 
+#include <algorithm>
+
 #include "i18n/TrId.h"
 
 #include <QDragEnterEvent>
@@ -8,6 +10,7 @@
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QImageReader>
 #include <QItemSelectionModel>
 #include <QMimeData>
 #include <QStringListModel>
@@ -16,6 +19,7 @@
 
 #include "ElaComboBox.h"
 #include "ElaListView.h"
+#include "ElaMessageBar.h"
 #include "ElaPushButton.h"
 #include "ElaScrollPageArea.h"
 #include "ElaSpinBox.h"
@@ -24,14 +28,20 @@
 #include "ffmpeg/FFmpegLocator.h"
 #include "jobs/Job.h"
 #include "jobs/JobQueue.h"
+#include "magick/MagickCommandBuilder.h"
+#include "magick/MagickLocator.h"
 #include "output/OutputNaming.h"
 
-JoinPage::JoinPage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
-                   JobQueue *queue, QWidget *parent)
+JoinPage::JoinPage(FFmpegLocator *locator,
+                   FFmpegCommandBuilder *builder,
+                   JobQueue *queue,
+                   MagickLocator *magickLocator,
+                   QWidget *parent)
     : QWidget(parent)
     , m_locator(locator)
     , m_builder(builder)
     , m_queue(queue)
+    , m_magickLocator(magickLocator)
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(30, 24, 30, 24);
@@ -84,10 +94,14 @@ JoinPage::JoinPage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
     form->setContentsMargins(16, 16, 16, 16);
     form->setSpacing(12);
 
+    m_engineCaption = new ElaText(QString(), 13, settingsCard);
+    m_engineCombo = new ElaComboBox(settingsCard);
+    m_engineCombo->addItems({QString(), QString(), QString()});
+
     m_modeCaption = new ElaText(QString(), 13, settingsCard);
     m_modeCombo = new ElaComboBox(settingsCard);
     m_modeCombo->addItems({QString(), QString(), QString()});
-    connect(m_modeCombo, &ElaComboBox::currentTextChanged,
+    connect(m_modeCombo, QOverload<int>::of(&ElaComboBox::currentIndexChanged),
             this, &JoinPage::updateModeVisibility);
 
     m_colsCaption = new ElaText(QString(), 13, settingsCard);
@@ -108,6 +122,7 @@ JoinPage::JoinPage(FFmpegLocator *locator, FFmpegCommandBuilder *builder,
     m_backgroundCombo->addItems({QStringLiteral("black"), QStringLiteral("white"),
                                  QStringLiteral("transparent")});
 
+    form->addRow(m_engineCaption, m_engineCombo);
     form->addRow(m_modeCaption, m_modeCombo);
     form->addRow(m_colsCaption, m_colsSpin);
     form->addRow(m_spacingCaption, m_spacingSpin);
@@ -206,15 +221,61 @@ void JoinPage::removeSelected()
 
 void JoinPage::addToQueue()
 {
+    if (!m_queue) return;
     if (m_inputFiles.size() < 2) return;
 
-    const QString outputPath = OutputNaming::build(m_inputFiles.first(),
-                                                   QStringLiteral("{name}_joined.{format}"),
-                                                   QStringLiteral("png"));
+    const QString outputPath = OutputNaming::ensureUniquePath(
+        OutputNaming::build(m_inputFiles.first(),
+                            QStringLiteral("{name}_joined.{format}"),
+                            QStringLiteral("png")));
 
     const int mode = m_modeCombo->currentIndex();
     const int spacing = m_spacingSpin->value();
     const int padding = m_paddingSpin->value();
+    const int engineMode = m_engineCombo->currentIndex();
+    const bool magickValid = m_magickLocator && m_magickLocator->isValid();
+
+    bool useMagick = false;
+    if (engineMode == 1) {
+        if (!magickValid) {
+            ElaMessageBar::warning(ElaMessageBarType::TopRight, trId("common.warning"),
+                                   trId("image.notice.magickRequired"), 3500, this);
+            return;
+        }
+        useMagick = true;
+    } else if (engineMode == 0) {
+        useMagick = magickValid;
+    }
+
+    if (useMagick) {
+        MagickMontageOptions opts;
+        opts.inputPaths = m_inputFiles;
+        opts.outputPath = outputPath;
+        opts.mode = (mode == 0) ? QStringLiteral("horizontal")
+                  : (mode == 1) ? QStringLiteral("vertical")
+                                : QStringLiteral("grid");
+        opts.columns = m_colsSpin->value();
+        opts.spacing = spacing;
+        opts.padding = padding;
+        opts.backgroundColor = m_backgroundCombo->currentText();
+        opts.quality = 92;
+
+        const QStringList args = MagickCommandBuilder::buildMontage(opts);
+        if (args.isEmpty()) return;
+
+        auto *job = new Job();
+        job->setEngine(JobEngine::ImageMagick);
+        job->setType(JobType::ImageOperation);
+        job->setInputFiles(m_inputFiles);
+        job->setOutputFile(outputPath);
+        job->setName(trId("image.joinJob").arg(m_inputFiles.size()));
+        job->setCommand(m_magickLocator->magickPath(), args);
+        m_queue->addJob(job);
+
+        ElaMessageBar::success(ElaMessageBarType::TopRight, trId("common.success"),
+                               trId("image.notice.enqueued"), 2500, this);
+        return;
+    }
 
     QStringList args;
     if (mode == 2 || spacing > 0 || padding > 0) {
@@ -227,24 +288,71 @@ void JoinPage::addToQueue()
         args = m_builder->buildGridJoin(m_inputFiles, outputPath, cols, spacing,
                                         m_backgroundCombo->currentText(), padding);
     } else {
-        // Plain stacking without gaps keeps the forgiving hstack/vstack,
-        // which tolerate mixed image sizes.
+        // Normalize image heights (horizontal) or widths (vertical) so
+        // hstack/vstack never fail on mixed-size images.
         args << QStringLiteral("-y");
+        QList<QSize> sizes;
+        sizes.reserve(m_inputFiles.size());
+        int targetH = 0;
+        int targetW = 0;
+        bool needScale = false;
         for (const QString &file : m_inputFiles) {
             args << QStringLiteral("-i") << file;
+            const QSize sz = QImageReader(file).size();
+            sizes.append(sz);
+            if (sz.isValid()) {
+                if (targetH == 0) {
+                    targetH = sz.height();
+                    targetW = sz.width();
+                } else if (mode == 0 && sz.height() != targetH) {
+                    targetH = qMin(targetH, sz.height());
+                    needScale = true;
+                } else if (mode == 1 && sz.width() != targetW) {
+                    targetW = qMin(targetW, sz.width());
+                    needScale = true;
+                }
+            }
         }
-        const QString filter = (mode == 0)
-            ? QStringLiteral("hstack=inputs=%1").arg(m_inputFiles.size())
-            : QStringLiteral("vstack=inputs=%1").arg(m_inputFiles.size());
-        args << QStringLiteral("-filter_complex") << filter << outputPath;
+
+        if (needScale && ((mode == 0 && targetH > 0) || (mode == 1 && targetW > 0))) {
+            QStringList filterParts;
+            QStringList inputs;
+            for (int i = 0; i < m_inputFiles.size(); ++i) {
+                if (mode == 0) {
+                    filterParts << QStringLiteral("[%1:v]scale=-1:%2[s%1]").arg(i).arg(targetH);
+                } else {
+                    filterParts << QStringLiteral("[%1:v]scale=%2:-1[s%1]").arg(i).arg(targetW);
+                }
+                inputs << QStringLiteral("[s%1]").arg(i);
+            }
+            const QString stackOp = (mode == 0) ? QStringLiteral("hstack") : QStringLiteral("vstack");
+            filterParts << QStringLiteral("%1%2=inputs=%3[outv]")
+                               .arg(inputs.join(QString()), stackOp)
+                               .arg(m_inputFiles.size());
+            args << QStringLiteral("-filter_complex") << filterParts.join(QLatin1Char(';'))
+                 << QStringLiteral("-map") << QStringLiteral("[outv]")
+                 << outputPath;
+        } else {
+            const QString filter = (mode == 0)
+                ? QStringLiteral("hstack=inputs=%1").arg(m_inputFiles.size())
+                : QStringLiteral("vstack=inputs=%1").arg(m_inputFiles.size());
+            args << QStringLiteral("-filter_complex") << filter << outputPath;
+        }
     }
 
     if (args.isEmpty()) return;
 
     auto *job = new Job();
+    job->setEngine(JobEngine::FFmpeg);
+    job->setType(JobType::ImageOperation);
+    job->setInputFiles(m_inputFiles);
+    job->setOutputFile(outputPath);
     job->setName(trId("image.joinJob").arg(m_inputFiles.size()));
     job->setCommand(m_locator->ffmpegPath(), args);
     m_queue->addJob(job);
+
+    ElaMessageBar::success(ElaMessageBarType::TopRight, trId("common.success"),
+                           trId("image.notice.enqueued"), 2500, this);
 }
 
 void JoinPage::retranslateUi()
@@ -253,6 +361,10 @@ void JoinPage::retranslateUi()
     m_listHeader->setText(trId("batch.fileList"));
     m_addButton->setText(trId("common.open"));
     m_removeButton->setText(trId("common.delete"));
+    m_engineCaption->setText(trId("join.engine") + QStringLiteral(":"));
+    m_engineCombo->setItemText(0, trId("magick.engine.auto"));
+    m_engineCombo->setItemText(1, trId("magick.engine.imagemagick"));
+    m_engineCombo->setItemText(2, trId("magick.engine.ffmpeg"));
     m_modeCaption->setText(trId("common.mode") + QStringLiteral(":"));
     m_modeCombo->setItemText(0, trId("image.join.horizontal"));
     m_modeCombo->setItemText(1, trId("image.join.vertical"));

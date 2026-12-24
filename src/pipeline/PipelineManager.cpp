@@ -7,22 +7,32 @@
 #include <QSettings>
 
 namespace {
-QSettings &settings()
-{
-    static QSettings s(AppSettings::organization(), AppSettings::application());
-    return s;
-}
-
 QString localizedOrFallback(const QString &key, const QString &fallback)
 {
     const QString text = trId(key.toUtf8().constData());
     return (text == key || text.isEmpty()) ? fallback : text;
 }
+
+bool isValidUserName(const QString &trimmedName)
+{
+    return !trimmedName.isEmpty() &&
+           !trimmedName.contains(QLatin1Char('/')) &&
+           !trimmedName.contains(QLatin1Char('\\'));
+}
 } // namespace
 
-PipelineManager::PipelineManager(QObject *parent)
+PipelineManager::PipelineManager(QObject *parent, const QString &settingsFilePath)
     : QObject(parent)
+    , m_settingsFilePath(settingsFilePath)
 {
+}
+
+std::unique_ptr<QSettings> PipelineManager::makeSettings() const
+{
+    if (!m_settingsFilePath.isEmpty()) {
+        return std::make_unique<QSettings>(m_settingsFilePath, QSettings::IniFormat);
+    }
+    return std::make_unique<QSettings>(AppSettings::organization(), AppSettings::application());
 }
 
 QList<PipelineManager::TemplateInfo> PipelineManager::defaultBuiltInTemplates()
@@ -150,12 +160,13 @@ QList<PipelineManager::TemplateInfo> PipelineManager::allTemplates() const
 {
     QList<TemplateInfo> list = defaultBuiltInTemplates();
 
-    settings().beginGroup(QStringLiteral("pipeline_templates"));
-    const QStringList userGroups = settings().childGroups();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("pipeline_templates"));
+    const QStringList userGroups = s->childGroups();
     for (const QString &ug : userGroups) {
-        settings().beginGroup(ug);
-        const QString jsonStr = settings().value(QStringLiteral("data")).toString();
-        settings().endGroup();
+        s->beginGroup(ug);
+        const QString jsonStr = s->value(QStringLiteral("data")).toString();
+        s->endGroup();
 
         if (!jsonStr.isEmpty()) {
             const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
@@ -169,7 +180,7 @@ QList<PipelineManager::TemplateInfo> PipelineManager::allTemplates() const
             }
         }
     }
-    settings().endGroup();
+    s->endGroup();
 
     return list;
 }
@@ -194,9 +205,10 @@ QStringList PipelineManager::names() const
         list.append(t.name);
     }
 
-    settings().beginGroup(QStringLiteral("pipeline_templates"));
-    const QStringList userGroups = settings().childGroups();
-    settings().endGroup();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("pipeline_templates"));
+    const QStringList userGroups = s->childGroups();
+    s->endGroup();
 
     for (const QString &ug : userGroups) {
         if (!list.contains(ug)) {
@@ -208,16 +220,19 @@ QStringList PipelineManager::names() const
 
 void PipelineManager::save(const QString &name, const BatchPipeline &pipeline)
 {
-    if (name.trimmed().isEmpty()) return;
+    const QString trimmed = name.trimmed();
+    if (!isValidUserName(trimmed) || isBuiltIn(trimmed)) return;
 
-    settings().beginGroup(QStringLiteral("pipeline_templates"));
-    settings().beginGroup(name.trimmed());
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("pipeline_templates"));
+    s->beginGroup(trimmed);
 
     const QJsonDocument doc(pipeline.toJson());
-    settings().setValue(QStringLiteral("data"), QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
+    s->setValue(QStringLiteral("data"), QString::fromUtf8(doc.toJson(QJsonDocument::Compact)));
 
-    settings().endGroup();
-    settings().endGroup();
+    s->endGroup();
+    s->endGroup();
+    s->sync();
     emit templatesChanged();
 }
 
@@ -232,11 +247,12 @@ BatchPipeline PipelineManager::load(const QString &name) const
         }
     }
 
-    settings().beginGroup(QStringLiteral("pipeline_templates"));
-    settings().beginGroup(name);
-    const QString jsonStr = settings().value(QStringLiteral("data")).toString();
-    settings().endGroup();
-    settings().endGroup();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("pipeline_templates"));
+    s->beginGroup(name);
+    const QString jsonStr = s->value(QStringLiteral("data")).toString();
+    s->endGroup();
+    s->endGroup();
 
     if (!jsonStr.isEmpty()) {
         const QJsonDocument doc = QJsonDocument::fromJson(jsonStr.toUtf8());
@@ -254,8 +270,10 @@ void PipelineManager::remove(const QString &name)
         return; // Built-in templates cannot be deleted
     }
 
-    settings().beginGroup(QStringLiteral("pipeline_templates"));
-    settings().remove(name);
-    settings().endGroup();
+    auto s = makeSettings();
+    s->beginGroup(QStringLiteral("pipeline_templates"));
+    s->remove(name);
+    s->endGroup();
+    s->sync();
     emit templatesChanged();
 }

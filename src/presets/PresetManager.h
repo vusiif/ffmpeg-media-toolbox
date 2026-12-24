@@ -5,6 +5,9 @@
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
+#include <memory>
+
+class QSettings;
 
 class PresetManager : public QObject
 {
@@ -18,7 +21,7 @@ public:
         bool isBuiltIn = false;
     };
 
-    explicit PresetManager(QObject *parent = nullptr);
+    explicit PresetManager(QObject *parent = nullptr, const QString &settingsFilePath = {});
 
     QStringList names() const;
     QList<PresetInfo> allPresets() const;
@@ -33,4 +36,7 @@ signals:
 
 private:
     static QList<PresetInfo> defaultBuiltInPresets();
+    std::unique_ptr<QSettings> makeSettings() const;
+
+    QString m_settingsFilePath;
 };

@@ -93,6 +93,9 @@ void SalvageRepairTab::initUi()
     m_salvageOutputCaption = makeCaption(QString(), m_salvageControlCard);
     auto *outRow = new QHBoxLayout();
     m_salvageOutputEdit = new ElaLineEdit(m_salvageControlCard);
+    connect(m_salvageOutputEdit, &ElaLineEdit::textChanged, this, [this](const QString &text) {
+        m_salvageOutputPath = text.trimmed();
+    });
     m_salvageOutputBrowseBtn = createCardButton(QString(), 32, m_salvageControlCard);
     connect(m_salvageOutputBrowseBtn, &ElaPushButton::clicked, this, &SalvageRepairTab::onBrowseSalvageOutput);
     outRow->addWidget(m_salvageOutputEdit, 1);
@@ -255,6 +258,7 @@ void SalvageRepairTab::onSalvageModeChanged(int index)
 
 void SalvageRepairTab::onStartSalvage()
 {
+    m_salvageOutputPath = m_salvageOutputEdit->text().trimmed();
     if (m_salvageInputPath.isEmpty() || m_salvageOutputPath.isEmpty()) return;
 
     m_startSalvageBtn->setEnabled(false);
@@ -276,6 +280,7 @@ void SalvageRepairTab::onStartSalvage()
 
 void SalvageRepairTab::onQueueSalvage()
 {
+    m_salvageOutputPath = m_salvageOutputEdit->text().trimmed();
     if (m_salvageInputPath.isEmpty() || m_salvageOutputPath.isEmpty() || !m_jobQueue) return;
 
     const auto mode = (m_salvageModeCombo->currentIndex() == 1)

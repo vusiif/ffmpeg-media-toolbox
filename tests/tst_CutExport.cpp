@@ -63,9 +63,7 @@ void CutExportTest::initTestCase()
         QStandardPaths::findExecutable(QStringLiteral("ffprobe")).isEmpty()) {
         QSKIP("Real cut export tests require ffmpeg and ffprobe");
     }
-    const QString root = QDir::current().filePath(QStringLiteral(".sandbox-test"));
-    QVERIFY(QDir().mkpath(root));
-    m_dir = std::make_unique<QTemporaryDir>(root + QStringLiteral("/cut-export-XXXXXX"));
+    m_dir = std::make_unique<QTemporaryDir>(QDir::tempPath() + QStringLiteral("/cut-export-XXXXXX"));
     QVERIFY(m_dir->isValid());
     m_locator = std::make_unique<FFmpegLocator>();
     QVERIFY(m_locator->waitForDetection());

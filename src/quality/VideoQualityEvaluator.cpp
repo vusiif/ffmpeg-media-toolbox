@@ -183,16 +183,36 @@ QStringList VideoQualityEvaluator::buildCommand(const QString &referencePath,
     args << QStringLiteral("-i") << distortedPath;
 
     // Filter complex
+    const bool useVmaf = options.calculateVmaf || (!options.calculateVmaf && !options.calculateSsim && !options.calculatePsnr);
+    const bool useSsim = options.calculateSsim;
+    const bool usePsnr = options.calculatePsnr;
+    const int activeCount = (useVmaf ? 1 : 0) + (useSsim ? 1 : 0) + (usePsnr ? 1 : 0);
+
     QStringList filterParts;
-    QString distStream = QStringLiteral("[1:v]");
+    QString distBase = QStringLiteral("[1:v]");
 
     if (refWidth > 0 && refHeight > 0) {
         filterParts << QStringLiteral("[1:v]scale=%1:%2:flags=bicubic[dist]")
                            .arg(refWidth).arg(refHeight);
-        distStream = QStringLiteral("[dist]");
+        distBase = QStringLiteral("[dist]");
     }
 
-    if (options.calculateVmaf) {
+    QStringList refLabels;
+    QStringList distLabels;
+    if (activeCount > 1) {
+        for (int i = 0; i < activeCount; ++i) {
+            refLabels << QStringLiteral("[r%1]").arg(i);
+            distLabels << QStringLiteral("[d%1]").arg(i);
+        }
+        filterParts << QStringLiteral("[0:v]split=%1%2").arg(activeCount).arg(refLabels.join(QString()));
+        filterParts << QStringLiteral("%1split=%2%3").arg(distBase).arg(activeCount).arg(distLabels.join(QString()));
+    } else {
+        refLabels << QStringLiteral("[0:v]");
+        distLabels << distBase;
+    }
+
+    int padIdx = 0;
+    if (useVmaf) {
         QString vmafOpts;
         if (options.subsample > 1) {
             vmafOpts = QStringLiteral("n_subsample=%1").arg(options.subsample);
@@ -201,26 +221,32 @@ QStringList VideoQualityEvaluator::buildCommand(const QString &referencePath,
             if (!vmafOpts.isEmpty()) vmafOpts += QLatin1Char(':');
             vmafOpts += QStringLiteral("n_threads=%1").arg(options.threads);
         }
+        const QString dPad = distLabels.at(padIdx);
+        const QString rPad = refLabels.at(padIdx);
+        ++padIdx;
         if (vmafOpts.isEmpty()) {
-            filterParts << QStringLiteral("%1[0:v]libvmaf").arg(distStream);
+            filterParts << QStringLiteral("%1%2libvmaf").arg(dPad, rPad);
         } else {
-            filterParts << QStringLiteral("%1[0:v]libvmaf=%2").arg(distStream, vmafOpts);
+            filterParts << QStringLiteral("%1%2libvmaf=%3").arg(dPad, rPad, vmafOpts);
         }
     }
 
-    if (options.calculateSsim) {
-        filterParts << QStringLiteral("%1[0:v]ssim").arg(distStream);
+    if (useSsim) {
+        const QString dPad = distLabels.at(padIdx);
+        const QString rPad = refLabels.at(padIdx);
+        ++padIdx;
+        filterParts << QStringLiteral("%1%2ssim").arg(dPad, rPad);
     }
 
-    if (options.calculatePsnr) {
-        filterParts << QStringLiteral("%1[0:v]psnr").arg(distStream);
-    }
-
-    if (filterParts.isEmpty()) {
-        filterParts << QStringLiteral("%1[0:v]libvmaf").arg(distStream);
+    if (usePsnr) {
+        const QString dPad = distLabels.at(padIdx);
+        const QString rPad = refLabels.at(padIdx);
+        ++padIdx;
+        filterParts << QStringLiteral("%1%2psnr").arg(dPad, rPad);
     }
 
     args << QStringLiteral("-filter_complex") << filterParts.join(QLatin1Char(';'));
+    args << QStringLiteral("-an");
     args << QStringLiteral("-f") << QStringLiteral("null") << QStringLiteral("-");
 
     return args;
@@ -237,13 +263,21 @@ bool VideoQualityEvaluator::startEvaluation(const QString &referencePath,
         return false;
     }
 
+    m_result = VideoQualityResult();
+    if (!m_locator || m_locator->ffmpegPath().isEmpty()) {
+        m_running = false;
+        m_result.success = false;
+        m_result.errorMessage = QStringLiteral("FFmpeg executable not found");
+        emit finished(m_result);
+        return false;
+    }
+
     m_totalDuration = (options.sampleDuration > 0.0) ? options.sampleDuration : totalDuration;
     m_options = options;
     m_progress = 0.0;
     m_currentDecodeTime = 0.0;
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
-    m_result = VideoQualityResult();
 
     const QStringList args = buildCommand(referencePath, distortedPath, options, refWidth, refHeight);
 
@@ -283,64 +317,105 @@ VideoQualityResult VideoQualityEvaluator::result() const
     return m_result;
 }
 
+void VideoQualityEvaluator::processStdoutLine(const QString &line)
+{
+    if (line.startsWith(QLatin1String("out_time_us="))) {
+        const QString value = line.mid(12).trimmed();
+        if (value == QLatin1String("N/A")) {
+            return;
+        }
+        bool ok = false;
+        const qint64 us = value.toLongLong(&ok);
+        if (!ok || us < 0) {
+            return;
+        }
+        m_currentDecodeTime = us / 1000000.0;
+        if (m_totalDuration > 0.0) {
+            m_progress = qBound(0.0, m_currentDecodeTime / m_totalDuration, 1.0);
+            emit progressChanged(m_progress);
+        }
+    } else if (line == QLatin1String("progress=end")) {
+        m_progress = 1.0;
+        emit progressChanged(1.0);
+    }
+}
+
+void VideoQualityEvaluator::processStderrLine(const QString &line)
+{
+    if (line.isEmpty()) return;
+    emit logMessage(line);
+
+    double val = 0.0;
+    if (parseVmaf(line, val)) {
+        m_result.vmaf = val;
+    } else if (parseSsim(line, val)) {
+        m_result.ssim = val;
+    } else if (parsePsnr(line, val)) {
+        m_result.psnr = val;
+    }
+}
+
+void VideoQualityEvaluator::flushBuffers()
+{
+    const QString outTail = QString::fromUtf8(m_stdoutBuffer).trimmed();
+    m_stdoutBuffer.clear();
+    if (!outTail.isEmpty()) {
+        processStdoutLine(outTail);
+    }
+
+    const QString errTail = QString::fromUtf8(m_stderrBuffer).trimmed();
+    m_stderrBuffer.clear();
+    if (!errTail.isEmpty()) {
+        processStderrLine(errTail);
+    }
+}
+
 void VideoQualityEvaluator::onReadyReadStdout()
 {
-    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
+    m_stdoutBuffer.append(m_process->readAllStandardOutput());
 
     int newlineIdx;
-    while ((newlineIdx = m_stdoutBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
-        const QString line = m_stdoutBuffer.left(newlineIdx).trimmed();
-        m_stdoutBuffer = m_stdoutBuffer.mid(newlineIdx + 1);
-
-        if (line.startsWith(QLatin1String("out_time_us="))) {
-            const qint64 us = line.mid(12).toLongLong();
-            m_currentDecodeTime = us / 1000000.0;
-            if (m_totalDuration > 0.0) {
-                m_progress = qBound(0.0, m_currentDecodeTime / m_totalDuration, 1.0);
-                emit progressChanged(m_progress);
-            }
-        } else if (line == QLatin1String("progress=end")) {
-            m_progress = 1.0;
-            emit progressChanged(1.0);
-        }
+    while ((newlineIdx = m_stdoutBuffer.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_stdoutBuffer.left(newlineIdx)).trimmed();
+        m_stdoutBuffer.remove(0, newlineIdx + 1);
+        processStdoutLine(line);
     }
 }
 
 void VideoQualityEvaluator::onReadyReadStderr()
 {
-    m_stderrBuffer.append(QString::fromUtf8(m_process->readAllStandardError()));
+    m_stderrBuffer.append(m_process->readAllStandardError());
 
     int newlineIdx;
-    while ((newlineIdx = m_stderrBuffer.indexOf(QLatin1Char('\n'))) >= 0) {
-        const QString line = m_stderrBuffer.left(newlineIdx).trimmed();
-        m_stderrBuffer = m_stderrBuffer.mid(newlineIdx + 1);
-
-        if (line.isEmpty()) continue;
-        emit logMessage(line);
-
-        double val = 0.0;
-        if (parseVmaf(line, val)) {
-            m_result.vmaf = val;
-        } else if (parseSsim(line, val)) {
-            m_result.ssim = val;
-        } else if (parsePsnr(line, val)) {
-            m_result.psnr = val;
-        }
+    while ((newlineIdx = m_stderrBuffer.indexOf('\n')) >= 0) {
+        const QString line = QString::fromUtf8(m_stderrBuffer.left(newlineIdx)).trimmed();
+        m_stderrBuffer.remove(0, newlineIdx + 1);
+        processStderrLine(line);
     }
 }
 
 void VideoQualityEvaluator::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    Q_UNUSED(exitCode)
+    // Drain any remaining process output and trailing lines without newline
+    onReadyReadStdout();
+    onReadyReadStderr();
+    flushBuffers();
+
     m_running = false;
     m_progress = 1.0;
     emit progressChanged(1.0);
 
-    m_result.success = (exitStatus == QProcess::NormalExit &&
-                        (m_result.vmaf >= 0.0 || m_result.ssim >= 0.0 || m_result.psnr >= 0.0));
+    const bool hasAnyScore = (m_result.vmaf >= 0.0 || m_result.ssim >= 0.0 || m_result.psnr >= 0.0);
+    m_result.success = (exitStatus == QProcess::NormalExit && exitCode == 0 && hasAnyScore);
 
     if (!m_result.success && m_result.errorMessage.isEmpty()) {
-        m_result.errorMessage = QStringLiteral("Evaluation failed or no scores were produced");
+        if (exitStatus != QProcess::NormalExit) {
+            m_result.errorMessage = QStringLiteral("FFmpeg process crashed or was terminated");
+        } else if (exitCode != 0) {
+            m_result.errorMessage = QStringLiteral("FFmpeg exited with code %1").arg(exitCode);
+        } else {
+            m_result.errorMessage = QStringLiteral("Evaluation failed or no scores were produced");
+        }
     }
 
     emit finished(m_result);

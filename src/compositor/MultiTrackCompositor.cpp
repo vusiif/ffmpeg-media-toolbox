@@ -2,8 +2,22 @@
 
 #include <QtGlobal>
 #include <QFileInfo>
+#include <QRegularExpression>
 
 namespace Compositor {
+
+namespace {
+QString sanitizeBorderColor(const QString &color)
+{
+    static const QRegularExpression s_safeColorRx(
+        QStringLiteral(R"(^(#[0-9A-Fa-f]{6,8}|[A-Za-z]+)(@[0-9.]+)?$)"));
+    const QString trimmed = color.trimmed();
+    if (trimmed.isEmpty() || !s_safeColorRx.match(trimmed).hasMatch()) {
+        return QStringLiteral("white");
+    }
+    return trimmed;
+}
+} // namespace
 
 bool CompositorConfig::isModified() const
 {
@@ -54,8 +68,8 @@ QString MultiTrackCompositor::buildVideoFilter(const CompositorConfig &config)
         const int w0 = qMax(160, (static_cast<int>(totalW * ratio) / 2) * 2);
         const int w1 = totalW - w0;
 
-        return QStringLiteral("[0:v]scale=%1:%2:force_original_aspect_ratio=decrease,pad=%1:%2:(ow-iw)/2:(oh-ih)/2[v0];"
-                              "[1:v]scale=%3:%2:force_original_aspect_ratio=decrease,pad=%3:%2:(ow-iw)/2:(oh-ih)/2[v1];"
+        return QStringLiteral("[0:v]scale=%1:%2:force_original_aspect_ratio=decrease,pad=%1:%2:(ow-iw)/2:(oh-ih)/2,setsar=1[v0];"
+                              "[1:v]scale=%3:%2:force_original_aspect_ratio=decrease,pad=%3:%2:(ow-iw)/2:(oh-ih)/2,setsar=1[v1];"
                               "[v0][v1]hstack=inputs=2[outv]")
             .arg(w0).arg(totalH).arg(w1);
     }
@@ -67,8 +81,8 @@ QString MultiTrackCompositor::buildVideoFilter(const CompositorConfig &config)
         const int h0 = qMax(120, (static_cast<int>(totalH * ratio) / 2) * 2);
         const int h1 = totalH - h0;
 
-        return QStringLiteral("[0:v]scale=%1:%2:force_original_aspect_ratio=decrease,pad=%1:%2:(ow-iw)/2:(oh-ih)/2[v0];"
-                              "[1:v]scale=%1:%3:force_original_aspect_ratio=decrease,pad=%1:%3:(ow-iw)/2:(oh-ih)/2[v1];"
+        return QStringLiteral("[0:v]scale=%1:%2:force_original_aspect_ratio=decrease,pad=%1:%2:(ow-iw)/2:(oh-ih)/2,setsar=1[v0];"
+                              "[1:v]scale=%1:%3:force_original_aspect_ratio=decrease,pad=%1:%3:(ow-iw)/2:(oh-ih)/2,setsar=1[v1];"
                               "[v0][v1]vstack=inputs=2[outv]")
             .arg(totalW).arg(h0).arg(h1);
     }
@@ -97,7 +111,7 @@ QString MultiTrackCompositor::buildVideoFilter(const CompositorConfig &config)
 
     if (config.drawBorder && config.borderWidth > 0) {
         const int bw = qBound(1, config.borderWidth, 20);
-        const QString color = config.borderColor.isEmpty() ? QStringLiteral("white") : config.borderColor;
+        const QString color = sanitizeBorderColor(config.borderColor);
         filter += QStringLiteral("[pip_scaled]drawbox=x=0:y=0:w=iw:h=ih:color=%1:t=%2[pip_bordered];")
                       .arg(color).arg(bw);
         overlayInput = QStringLiteral("[pip_bordered]");
@@ -120,11 +134,17 @@ QString MultiTrackCompositor::buildVideoFilter(const CompositorConfig &config)
     return filter;
 }
 
-QString MultiTrackCompositor::buildAudioFilter(const CompositorConfig &config)
+QString MultiTrackCompositor::buildAudioFilter(const CompositorConfig &config,
+                                               bool mainHasAudio,
+                                               bool pipHasAudio)
 {
     if (config.audioPolicy == AudioMixPolicy::MainOnly ||
         config.audioPolicy == AudioMixPolicy::PipOnly ||
         config.audioPolicy == AudioMixPolicy::MuteAll) {
+        return QString();
+    }
+
+    if (!mainHasAudio && !pipHasAudio) {
         return QString();
     }
 
@@ -140,15 +160,24 @@ QString MultiTrackCompositor::buildAudioFilter(const CompositorConfig &config)
     v0 = qBound(0.0, v0, 3.0);
     v1 = qBound(0.0, v1, 3.0);
 
-    return QStringLiteral("[0:a]volume=%1[a0];[1:a]volume=%2[a1];[a0][a1]amix=inputs=2:duration=first:dropout_transition=2[outa]")
+    if (mainHasAudio && !pipHasAudio) {
+        return QStringLiteral("[0:a]volume=%1[outa]").arg(v0, 0, 'f', 2);
+    }
+    if (!mainHasAudio && pipHasAudio) {
+        return QStringLiteral("[1:a]volume=%1[outa]").arg(v1, 0, 'f', 2);
+    }
+
+    return QStringLiteral("[0:a]volume=%1[a0];[1:a]volume=%2[a1];[a0][a1]amix=inputs=2:duration=first:dropout_transition=2:normalize=0[outa]")
         .arg(v0, 0, 'f', 2)
         .arg(v1, 0, 'f', 2);
 }
 
-QString MultiTrackCompositor::buildFilterComplex(const CompositorConfig &config)
+QString MultiTrackCompositor::buildFilterComplex(const CompositorConfig &config,
+                                                 bool mainHasAudio,
+                                                 bool pipHasAudio)
 {
     const QString vf = buildVideoFilter(config);
-    const QString af = buildAudioFilter(config);
+    const QString af = buildAudioFilter(config, mainHasAudio, pipHasAudio);
 
     if (af.isEmpty()) {
         return vf;
@@ -160,7 +189,9 @@ QStringList MultiTrackCompositor::buildCommand(
     const QString &mainInput,
     const QString &pipInput,
     const QString &outputPath,
-    const CompositorConfig &config)
+    const CompositorConfig &config,
+    bool mainHasAudio,
+    bool pipHasAudio)
 {
     if (mainInput.isEmpty() || pipInput.isEmpty() || outputPath.isEmpty()) {
         return {};
@@ -171,7 +202,7 @@ QStringList MultiTrackCompositor::buildCommand(
     args << QStringLiteral("-i") << mainInput;
     args << QStringLiteral("-i") << pipInput;
 
-    const QString filterComplex = buildFilterComplex(config);
+    const QString filterComplex = buildFilterComplex(config, mainHasAudio, pipHasAudio);
     if (!filterComplex.isEmpty()) {
         args << QStringLiteral("-filter_complex") << filterComplex;
     }
@@ -180,15 +211,31 @@ QStringList MultiTrackCompositor::buildCommand(
     args << QStringLiteral("-map") << QStringLiteral("[outv]");
 
     // Audio stream mapping
+    bool hasOutputAudio = false;
     if (config.audioPolicy == AudioMixPolicy::MuteAll) {
         args << QStringLiteral("-an");
     } else if (config.audioPolicy == AudioMixPolicy::MainOnly) {
-        args << QStringLiteral("-map") << QStringLiteral("0:a?");
+        if (mainHasAudio) {
+            args << QStringLiteral("-map") << QStringLiteral("0:a?");
+            hasOutputAudio = true;
+        } else {
+            args << QStringLiteral("-an");
+        }
     } else if (config.audioPolicy == AudioMixPolicy::PipOnly) {
-        args << QStringLiteral("-map") << QStringLiteral("1:a?");
+        if (pipHasAudio) {
+            args << QStringLiteral("-map") << QStringLiteral("1:a?");
+            hasOutputAudio = true;
+        } else {
+            args << QStringLiteral("-an");
+        }
     } else {
-        // MixDual or Ducking uses [outa]
-        args << QStringLiteral("-map") << QStringLiteral("[outa]");
+        // MixDual or Ducking uses [outa] when at least one input has audio
+        if (mainHasAudio || pipHasAudio) {
+            args << QStringLiteral("-map") << QStringLiteral("[outa]");
+            hasOutputAudio = true;
+        } else {
+            args << QStringLiteral("-an");
+        }
     }
 
     // Video codec & quality
@@ -205,7 +252,7 @@ QStringList MultiTrackCompositor::buildCommand(
     }
 
     // Audio codec
-    if (config.audioPolicy != AudioMixPolicy::MuteAll) {
+    if (hasOutputAudio) {
         args << QStringLiteral("-c:a")
              << (config.audioCodec.isEmpty() ? QStringLiteral("aac") : config.audioCodec);
     }

@@ -17,6 +17,10 @@ private slots:
     void logsAreAppendedAndCapped();
     void serializationRoundTrip();
     void deserializationConvertsRunningToCancelled();
+    void persistedLogsAreCapped();
+    void deserializationBoundsChecksEnums();
+    void engineDefaultsToFFmpegAndRoundTripsImageMagick();
+    void imageMagickCommandDisplayOmitsFFmpegProgress();
 };
 
 void JobTest::initialState()
@@ -170,6 +174,73 @@ void JobTest::deserializationConvertsRunningToCancelled()
     QVERIFY(!restored->errorMessage().isEmpty());
 
     delete restored;
+}
+
+void JobTest::persistedLogsAreCapped()
+{
+    Job job;
+    for (int i = 0; i < 350; ++i) {
+        job.addLog(QStringLiteral("line %1").arg(i));
+    }
+    const QJsonObject json = job.toJson();
+    const QJsonArray logs = json.value(QStringLiteral("logs")).toArray();
+    QCOMPARE(logs.size(), 200);
+    QCOMPARE(logs.first().toObject().value(QStringLiteral("msg")).toString(), QStringLiteral("line 150"));
+    QCOMPARE(logs.last().toObject().value(QStringLiteral("msg")).toString(), QStringLiteral("line 349"));
+}
+
+void JobTest::deserializationBoundsChecksEnums()
+{
+    QJsonObject obj;
+    obj[QStringLiteral("type")] = 999;
+    obj[QStringLiteral("status")] = -5;
+    obj[QStringLiteral("priority")] = 42;
+
+    Job *restored = Job::fromJson(obj);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->type(), JobType::Conversion);
+    QCOMPARE(restored->status(), JobStatus::Pending);
+    QCOMPARE(restored->priority(), JobPriority::Normal);
+    delete restored;
+}
+
+void JobTest::engineDefaultsToFFmpegAndRoundTripsImageMagick()
+{
+    Job job;
+    QCOMPARE(job.engine(), JobEngine::FFmpeg);
+
+    job.setEngine(JobEngine::ImageMagick);
+    QCOMPARE(job.engine(), JobEngine::ImageMagick);
+
+    const QJsonObject json = job.toJson();
+    QCOMPARE(json.value(QStringLiteral("engine")).toInt(), static_cast<int>(JobEngine::ImageMagick));
+
+    Job *restored = Job::fromJson(json);
+    QVERIFY(restored != nullptr);
+    QCOMPARE(restored->engine(), JobEngine::ImageMagick);
+    delete restored;
+
+    QJsonObject invalid;
+    invalid[QStringLiteral("engine")] = 99;
+    Job *clampedHigh = Job::fromJson(invalid);
+    QCOMPARE(clampedHigh->engine(), JobEngine::FFmpeg);
+    delete clampedHigh;
+
+    invalid[QStringLiteral("engine")] = -1;
+    Job *clampedLow = Job::fromJson(invalid);
+    QCOMPARE(clampedLow->engine(), JobEngine::FFmpeg);
+    delete clampedLow;
+}
+
+void JobTest::imageMagickCommandDisplayOmitsFFmpegProgress()
+{
+    Job job;
+    job.setEngine(JobEngine::ImageMagick);
+    job.setCommand(QStringLiteral("magick"),
+                   {QStringLiteral("-monitor"), QStringLiteral("my img.png"),
+                    QStringLiteral("out.webp")});
+    QCOMPARE(job.commandDisplayString(),
+             QStringLiteral("magick -monitor \"my img.png\" out.webp"));
 }
 
 QTEST_GUILESS_MAIN(JobTest)

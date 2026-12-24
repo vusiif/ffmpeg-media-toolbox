@@ -111,15 +111,20 @@ QList<BatchExportTarget> BatchExportMatrix::defaultTargets()
 
 QString BatchExportMatrix::sanitizeSubPath(const QString &subPath)
 {
-    QString res = subPath;
-    res.replace(QLatin1Char('\\'), QLatin1Char('/'));
-    while (res.startsWith(QLatin1Char('/'))) {
-        res.remove(0, 1);
+    QString normalized = subPath;
+    normalized.replace(QLatin1Char('\\'), QLatin1Char('/'));
+    const QStringList rawSegments = normalized.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    QStringList safeSegments;
+    safeSegments.reserve(rawSegments.size());
+    for (const QString &rawSeg : rawSegments) {
+        const QString seg = rawSeg.trimmed();
+        if (seg.isEmpty() || seg == QLatin1String(".") || seg == QLatin1String("..") ||
+            seg.contains(QLatin1Char(':')) || seg.contains(QChar::Null)) {
+            continue;
+        }
+        safeSegments.append(seg);
     }
-    while (res.endsWith(QLatin1Char('/'))) {
-        res.chop(1);
-    }
-    return res;
+    return safeSegments.join(QLatin1Char('/'));
 }
 
 QList<BatchScannedFile> BatchExportMatrix::scanDirectory(const QString &rootDir, bool recursive,
@@ -172,23 +177,61 @@ QList<BatchScannedFile> BatchExportMatrix::scanDirectory(const QString &rootDir,
     return files;
 }
 
+namespace {
+QString sanitizeFileNameComponent(const QString &value)
+{
+    QString s = value;
+    s.replace(QLatin1Char('\\'), QLatin1Char('_'));
+    s.replace(QLatin1Char('/'), QLatin1Char('_'));
+    s.replace(QLatin1Char(':'), QLatin1Char('_'));
+    s.remove(QChar::Null);
+    return s;
+}
+} // namespace
+
 QString BatchExportMatrix::resolveOutputPath(const QString &baseOutputDir, const QString &relativeSubDir,
                                             const QString &inputBaseName, const QString &extension,
                                             const QString &suffix)
 {
-    QString targetDir = baseOutputDir;
+    const QString cleanBase = QDir::cleanPath(QFileInfo(baseOutputDir).absoluteFilePath());
+    const QDir baseDir(cleanBase);
+
+    QString targetDir = cleanBase;
     const QString cleanSubDir = sanitizeSubPath(relativeSubDir);
     if (!cleanSubDir.isEmpty()) {
-        targetDir = QDir(baseOutputDir).filePath(cleanSubDir);
+        const QString candidateDir = QDir::cleanPath(baseDir.filePath(cleanSubDir));
+        const QString relDir = baseDir.relativeFilePath(candidateDir);
+        if (!relDir.startsWith(QLatin1String("..")) && !QDir::isAbsolutePath(relDir)) {
+            targetDir = candidateDir;
+        }
     }
 
-    QDir().mkpath(targetDir);
-
-    QString outExt = extension;
+    QString outExt = extension.trimmed();
     if (outExt.startsWith(QLatin1Char('.'))) {
         outExt.remove(0, 1);
     }
+    outExt = sanitizeFileNameComponent(outExt);
 
-    const QString fileName = QStringLiteral("%1%2.%3").arg(inputBaseName, suffix, outExt);
-    return QDir(targetDir).filePath(fileName);
+    QString safeBase = sanitizeFileNameComponent(inputBaseName);
+    QString safeSuffix = sanitizeFileNameComponent(suffix);
+    if (safeBase == QLatin1String(".") || safeBase == QLatin1String("..")) {
+        safeBase = QStringLiteral("output");
+    }
+
+    QString fileName = outExt.isEmpty()
+        ? QStringLiteral("%1%2").arg(safeBase, safeSuffix)
+        : QStringLiteral("%1%2.%3").arg(safeBase, safeSuffix, outExt);
+    if (fileName.isEmpty() || fileName == QLatin1String(".") || fileName == QLatin1String("..")) {
+        fileName = QStringLiteral("output");
+    }
+
+    const QString resolved = QDir::cleanPath(QDir(targetDir).filePath(fileName));
+    const QString relFile = baseDir.relativeFilePath(resolved);
+    if (relFile.startsWith(QLatin1String("..")) || QDir::isAbsolutePath(relFile)) {
+        QDir().mkpath(cleanBase);
+        return baseDir.filePath(QStringLiteral("output"));
+    }
+
+    QDir().mkpath(targetDir);
+    return resolved;
 }

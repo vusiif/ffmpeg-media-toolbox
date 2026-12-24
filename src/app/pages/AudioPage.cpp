@@ -397,6 +397,8 @@ void AudioPage::retranslateUi()
     m_tempoCaption->setText(trId("audio.tempo.speed") + QStringLiteral(":"));
     m_reverseCheck->setText(trId("audio.reverse.enable"));
     m_tempoButton->setText(trId("convert.addToQueue"));
+
+    if (m_tagStudioDialog) m_tagStudioDialog->retranslateUi();
 }
 
 QString AudioPage::browseFile(const QString &title, const QString &filters)
@@ -504,8 +506,13 @@ void AudioPage::processDenoise()
 {
     if (m_inputFile.isEmpty()) return;
 
+    static const QStringList kVideoExts = {
+        QStringLiteral("mp4"), QStringLiteral("mkv"), QStringLiteral("mov"),
+        QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("flv"),
+        QStringLiteral("ts"), QStringLiteral("wmv"), QStringLiteral("m4v")
+    };
     const QString suffix = QFileInfo(m_inputFile).suffix().toLower();
-    const QString fmt = (suffix.isEmpty() || suffix == QLatin1String("mp4") || suffix == QLatin1String("mkv") || suffix == QLatin1String("mov"))
+    const QString fmt = (suffix.isEmpty() || kVideoExts.contains(suffix))
                             ? QStringLiteral("mp3")
                             : suffix;
     const QString output = OutputNaming::build(m_inputFile,
@@ -533,8 +540,13 @@ void AudioPage::processLoudness()
 {
     if (m_inputFile.isEmpty()) return;
 
+    static const QStringList kVideoExts = {
+        QStringLiteral("mp4"), QStringLiteral("mkv"), QStringLiteral("mov"),
+        QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("flv"),
+        QStringLiteral("ts"), QStringLiteral("wmv"), QStringLiteral("m4v")
+    };
     const QString suffix = QFileInfo(m_inputFile).suffix().toLower();
-    const QString fmt = (suffix.isEmpty() || suffix == QLatin1String("mp4") || suffix == QLatin1String("mkv") || suffix == QLatin1String("mov"))
+    const QString fmt = (suffix.isEmpty() || kVideoExts.contains(suffix))
                             ? QStringLiteral("mp3")
                             : suffix;
     const QString output = OutputNaming::build(m_inputFile,
@@ -557,8 +569,13 @@ void AudioPage::processTempo()
 {
     if (m_inputFile.isEmpty()) return;
 
+    static const QStringList kVideoExts = {
+        QStringLiteral("mp4"), QStringLiteral("mkv"), QStringLiteral("mov"),
+        QStringLiteral("webm"), QStringLiteral("avi"), QStringLiteral("flv"),
+        QStringLiteral("ts"), QStringLiteral("wmv"), QStringLiteral("m4v")
+    };
     const QString suffix = QFileInfo(m_inputFile).suffix().toLower();
-    const QString fmt = (suffix.isEmpty() || suffix == QLatin1String("mp4") || suffix == QLatin1String("mkv") || suffix == QLatin1String("mov"))
+    const QString fmt = (suffix.isEmpty() || kVideoExts.contains(suffix))
                             ? QStringLiteral("mp3")
                             : suffix;
     const QString output = OutputNaming::build(m_inputFile,

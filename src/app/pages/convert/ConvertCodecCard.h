@@ -104,4 +104,5 @@ private:
     ElaCheckBox *m_stripMetaCheck = nullptr;
     ElaCheckBox *m_hwAccelCheck = nullptr;
     ElaText *m_hwDeviceLabel = nullptr;
+    bool m_initializedHwDefault = false;
 };

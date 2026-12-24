@@ -752,7 +752,8 @@ void VideoPlayerWidget::onPositionChanged(qint64 positionMs)
         const double curSec = positionMs / 1000.0;
         for (const auto &seg : m_segments) {
             if (curSec >= seg.start && curSec < seg.end) {
-                const qint64 targetMs = static_cast<qint64>(seg.end * 1000.0) + 100;
+                const qint64 rawTargetMs = static_cast<qint64>(seg.end * 1000.0) + 100;
+                const qint64 targetMs = m_durationMs > 0 ? qMin(rawTargetMs, m_durationMs) : rawTargetMs;
                 m_player->setPosition(targetMs);
                 m_skipStatusLabel->setText(trId("player.skippedMsg").arg(QString::number(seg.end - seg.start, 'f', 1)));
                 emit skippedSegment(seg.start, seg.end);

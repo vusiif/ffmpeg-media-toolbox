@@ -47,10 +47,6 @@
         <source>home.queue.view</source>
         <translation>View Task Queue</translation>
     </message>
-    <message id="home.queue.running">
-        <source>home.queue.running</source>
-        <translation>Running</translation>
-    </message>
     <message id="home.queue.idle">
         <source>home.queue.idle</source>
         <translation>No active jobs</translation>
@@ -207,10 +203,6 @@
         <source>convert.targetSize</source>
         <translation>Target Size</translation>
     </message>
-    <message id="convert.start">
-        <source>convert.start</source>
-        <translation>Start Conversion</translation>
-    </message>
     <message id="convert.addToQueue">
         <source>convert.addToQueue</source>
         <translation>Add to Queue</translation>
@@ -307,17 +299,9 @@
         <source>queue.retry</source>
         <translation>Retry</translation>
     </message>
-    <message id="common.ok">
-        <source>common.ok</source>
-        <translation>OK</translation>
-    </message>
     <message id="common.cancel">
         <source>common.cancel</source>
         <translation>Cancel</translation>
-    </message>
-    <message id="common.apply">
-        <source>common.apply</source>
-        <translation>Apply</translation>
     </message>
     <message id="common.close">
         <source>common.close</source>
@@ -334,10 +318,6 @@
     <message id="common.copy">
         <source>common.copy</source>
         <translation>Copy</translation>
-    </message>
-    <message id="common.paste">
-        <source>common.paste</source>
-        <translation>Paste</translation>
     </message>
     <message id="common.delete">
         <source>common.delete</source>
@@ -662,10 +642,6 @@
     <message id="video.audio">
         <source>video.audio</source>
         <translation>Extract Audio</translation>
-    </message>
-    <message id="video.audio.bitrate">
-        <source>video.audio.bitrate</source>
-        <translation>Bitrate (kbps)</translation>
     </message>
     <message id="video.mute">
         <source>video.mute</source>
@@ -1027,29 +1003,13 @@
         <source>batch.removeSelected</source>
         <translation>Remove Selected</translation>
     </message>
-    <message id="batch.count">
-        <source>batch.count</source>
-        <translation>%1 file(s) selected</translation>
-    </message>
     <message id="nav.repair">
         <source>nav.repair</source>
         <translation>Repair</translation>
     </message>
-    <message id="player.play">
-        <source>player.play</source>
-        <translation>Play</translation>
-    </message>
-    <message id="player.pause">
-        <source>player.pause</source>
-        <translation>Pause</translation>
-    </message>
     <message id="player.stop">
         <source>player.stop</source>
         <translation>Stop</translation>
-    </message>
-    <message id="player.autoSkip">
-        <source>player.autoSkip</source>
-        <translation>Auto-skip damaged parts</translation>
     </message>
     <message id="player.noMediaPlaceholder">
         <source>player.noMediaPlaceholder</source>
@@ -1199,18 +1159,6 @@
         <source>repair.untrunc.start</source>
         <translation>Start Rebuild Repair</translation>
     </message>
-    <message id="repair.untruncNotFound">
-        <source>repair.untruncNotFound</source>
-        <translation>Untrunc executable not found!</translation>
-    </message>
-    <message id="repair.errorSelectBoth">
-        <source>repair.errorSelectBoth</source>
-        <translation>Please select both corrupted and reference videos.</translation>
-    </message>
-    <message id="repair.repairing">
-        <source>repair.repairing</source>
-        <translation>Rebuilding video structure...</translation>
-    </message>
     <message id="repair.repairingPct">
         <source>repair.repairingPct</source>
         <translation>Rebuilding video structure... %1%</translation>
@@ -1238,10 +1186,6 @@
     <message id="repair.console">
         <source>repair.console</source>
         <translation>Console Output</translation>
-    </message>
-    <message id="repair.browse">
-        <source>repair.browse</source>
-        <translation>Select Video</translation>
     </message>
     <message id="repair.clearConsole">
         <source>repair.clearConsole</source>
@@ -1283,14 +1227,6 @@
         <source>preset.scenario.audioFlac</source>
         <translation>Audio Lossless (FLAC)</translation>
     </message>
-    <message id="queue.error.interrupted">
-        <source>queue.error.interrupted</source>
-        <translation>Application exited, task interrupted</translation>
-    </message>
-    <message id="batch.pipeline.toggle">
-        <source>batch.pipeline.toggle</source>
-        <translation>Enable Custom Multi-Step Pipeline</translation>
-    </message>
     <message id="batch.pipeline.template">
         <source>batch.pipeline.template</source>
         <translation>Pipeline Template</translation>
@@ -1302,42 +1238,6 @@
     <message id="batch.pipeline.templatePrompt">
         <source>batch.pipeline.templatePrompt</source>
         <translation>Enter pipeline template name</translation>
-    </message>
-    <message id="batch.pipeline.trim">
-        <source>batch.pipeline.trim</source>
-        <translation>Step 1: Trim Video</translation>
-    </message>
-    <message id="batch.pipeline.crop">
-        <source>batch.pipeline.crop</source>
-        <translation>Step 2: Crop Frame</translation>
-    </message>
-    <message id="batch.pipeline.scale">
-        <source>batch.pipeline.scale</source>
-        <translation>Step 3: Resize Resolution</translation>
-    </message>
-    <message id="batch.pipeline.fps">
-        <source>batch.pipeline.fps</source>
-        <translation>Step 4: Frame Rate (FPS)</translation>
-    </message>
-    <message id="batch.pipeline.watermark">
-        <source>batch.pipeline.watermark</source>
-        <translation>Step 5: Watermark Overlay</translation>
-    </message>
-    <message id="batch.pipeline.selectWatermark">
-        <source>batch.pipeline.selectWatermark</source>
-        <translation>Select Watermark Image</translation>
-    </message>
-    <message id="batch.pipeline.audio">
-        <source>batch.pipeline.audio</source>
-        <translation>Step 6: Audio Enhancement</translation>
-    </message>
-    <message id="batch.pipeline.loudnorm">
-        <source>batch.pipeline.loudnorm</source>
-        <translation>Loudness Normalization (EBU R128)</translation>
-    </message>
-    <message id="batch.pipeline.mute">
-        <source>batch.pipeline.mute</source>
-        <translation>Mute (Remove Audio)</translation>
     </message>
     <message id="pipeline.template.shorts">
         <source>pipeline.template.shorts</source>
@@ -1498,10 +1398,6 @@
     <message id="convert.losslessCut">
         <source>convert.losslessCut</source>
         <translation>Lossless Cut</translation>
-    </message>
-    <message id="cut.action.openStudio">
-        <source>cut.action.openStudio</source>
-        <translation>🚀 Open Cut Studio</translation>
     </message>
     <message id="cut.dialog.title">
         <source>cut.dialog.title</source>
@@ -1666,10 +1562,6 @@
     <message id="convert.filterStudio">
         <source>convert.filterStudio</source>
         <translation>Filter Studio</translation>
-    </message>
-    <message id="convert.adv.openStudio">
-        <source>convert.adv.openStudio</source>
-        <translation>🎨 Open Color &amp; Effects Studio...</translation>
     </message>
     <message id="filter.dialog.title">
         <source>filter.dialog.title</source>
@@ -1983,17 +1875,9 @@
         <source>batch.watcher.title</source>
         <translation>Auto-Watch Folder Transcoding</translation>
     </message>
-    <message id="batch.watcher.watchDir">
-        <source>batch.watcher.watchDir</source>
-        <translation>Watched Directory</translation>
-    </message>
     <message id="batch.watcher.selectDir">
         <source>batch.watcher.selectDir</source>
         <translation>Select Directory to Watch</translation>
-    </message>
-    <message id="batch.watcher.selectDirHint">
-        <source>batch.watcher.selectDirHint</source>
-        <translation>Select or enter directory to watch...</translation>
     </message>
     <message id="batch.watcher.invalidDir">
         <source>batch.watcher.invalidDir</source>
@@ -2531,137 +2415,9 @@
         <source>audiotag.title</source>
         <translation>Audio Tag &amp; Batch Extractor Studio</translation>
     </message>
-    <message id="audiotag.subtitle">
-        <source>audiotag.subtitle</source>
-        <translation>Batch extract audio from video/audio, edit ID3v2 tags, inject cover art, and convert formats</translation>
-    </message>
     <message id="audiotag.addFiles">
         <source>audiotag.addFiles</source>
         <translation>Add Files...</translation>
-    </message>
-    <message id="audiotag.clearFiles">
-        <source>audiotag.clearFiles</source>
-        <translation>Clear All</translation>
-    </message>
-    <message id="audiotag.guessTags">
-        <source>audiotag.guessTags</source>
-        <translation>Guess from Filename</translation>
-    </message>
-    <message id="audiotag.col.name">
-        <source>audiotag.col.name</source>
-        <translation>File Name</translation>
-    </message>
-    <message id="audiotag.col.title">
-        <source>audiotag.col.title</source>
-        <translation>Title</translation>
-    </message>
-    <message id="audiotag.col.artist">
-        <source>audiotag.col.artist</source>
-        <translation>Artist</translation>
-    </message>
-    <message id="audiotag.col.album">
-        <source>audiotag.col.album</source>
-        <translation>Album</translation>
-    </message>
-    <message id="audiotag.col.year">
-        <source>audiotag.col.year</source>
-        <translation>Year</translation>
-    </message>
-    <message id="audiotag.col.cover">
-        <source>audiotag.col.cover</source>
-        <translation>Cover Status</translation>
-    </message>
-    <message id="audiotag.cover.has">
-        <source>audiotag.cover.has</source>
-        <translation>Embedded</translation>
-    </message>
-    <message id="audiotag.cover.none">
-        <source>audiotag.cover.none</source>
-        <translation>No Cover</translation>
-    </message>
-    <message id="audiotag.cover.title">
-        <source>audiotag.cover.title</source>
-        <translation>Album Cover Art</translation>
-    </message>
-    <message id="audiotag.cover.select">
-        <source>audiotag.cover.select</source>
-        <translation>Select Cover Image...</translation>
-    </message>
-    <message id="audiotag.cover.clear">
-        <source>audiotag.cover.clear</source>
-        <translation>Clear</translation>
-    </message>
-    <message id="audiotag.cover.embedCheck">
-        <source>audiotag.cover.embedCheck</source>
-        <translation>Embed cover art during export</translation>
-    </message>
-    <message id="audiotag.edit.title">
-        <source>audiotag.edit.title</source>
-        <translation>Metadata Tags (ID3)</translation>
-    </message>
-    <message id="audiotag.tag.title">
-        <source>audiotag.tag.title</source>
-        <translation>Title:</translation>
-    </message>
-    <message id="audiotag.tag.artist">
-        <source>audiotag.tag.artist</source>
-        <translation>Artist:</translation>
-    </message>
-    <message id="audiotag.tag.album">
-        <source>audiotag.tag.album</source>
-        <translation>Album:</translation>
-    </message>
-    <message id="audiotag.tag.genre">
-        <source>audiotag.tag.genre</source>
-        <translation>Genre:</translation>
-    </message>
-    <message id="audiotag.tag.year">
-        <source>audiotag.tag.year</source>
-        <translation>Year:</translation>
-    </message>
-    <message id="audiotag.tag.track">
-        <source>audiotag.tag.track</source>
-        <translation>Track #:</translation>
-    </message>
-    <message id="audiotag.export.title">
-        <source>audiotag.export.title</source>
-        <translation>Output Format &amp; Quality</translation>
-    </message>
-    <message id="audiotag.export.preset">
-        <source>audiotag.export.preset</source>
-        <translation>Quality Preset:</translation>
-    </message>
-    <message id="audiotag.export.format">
-        <source>audiotag.export.format</source>
-        <translation>Audio Format:</translation>
-    </message>
-    <message id="audiotag.export.bitrate">
-        <source>audiotag.export.bitrate</source>
-        <translation>Audio Bitrate:</translation>
-    </message>
-    <message id="audiotag.export.samplerate">
-        <source>audiotag.export.samplerate</source>
-        <translation>Sample Rate:</translation>
-    </message>
-    <message id="audiotag.export.channels">
-        <source>audiotag.export.channels</source>
-        <translation>Channels:</translation>
-    </message>
-    <message id="audiotag.action.startBatch">
-        <source>audiotag.action.startBatch</source>
-        <translation>Enqueue and Start Batch Extraction</translation>
-    </message>
-    <message id="audiotag.action.close">
-        <source>audiotag.action.close</source>
-        <translation>Close</translation>
-    </message>
-    <message id="audiotag.job.name">
-        <source>audiotag.job.name</source>
-        <translation>Audio Extract [%1] -&gt; %2</translation>
-    </message>
-    <message id="audiotag.notice.enqueued">
-        <source>audiotag.notice.enqueued</source>
-        <translation>Successfully added %1 audio extraction task(s) to the queue!</translation>
     </message>
     <message id="cut.export.invalidInput">
         <source>cut.export.invalidInput</source>
@@ -2706,10 +2462,6 @@
     <message id="video.card.bgm">
         <source>video.card.bgm</source>
         <translation>Background Music &amp; Mixing</translation>
-    </message>
-    <message id="video.bgm.selectAudio">
-        <source>video.bgm.selectAudio</source>
-        <translation>Audio File:</translation>
     </message>
     <message id="video.bgm.mode">
         <source>video.bgm.mode</source>
@@ -3158,6 +2910,258 @@
     <message id="video.bgm.musicPath">
         <source>video.bgm.musicPath</source>
         <translation>Select Audio File</translation>
+    </message>
+    <message id="magick.engine">
+        <source>magick.engine</source>
+        <translation>ImageMagick Engine</translation>
+    </message>
+    <message id="magick.engine.auto">
+        <source>magick.engine.auto</source>
+        <translation>Auto (Prefer ImageMagick)</translation>
+    </message>
+    <message id="magick.engine.imagemagick">
+        <source>magick.engine.imagemagick</source>
+        <translation>ImageMagick</translation>
+    </message>
+    <message id="magick.engine.ffmpeg">
+        <source>magick.engine.ffmpeg</source>
+        <translation>FFmpeg (Built-in)</translation>
+    </message>
+    <message id="magick.status.ready">
+        <source>magick.status.ready</source>
+        <translation>Ready</translation>
+    </message>
+    <message id="magick.status.notFound">
+        <source>magick.status.notFound</source>
+        <translation>Not Found</translation>
+    </message>
+    <message id="magick.notFound">
+        <source>magick.notFound</source>
+        <translation>ImageMagick not found. Please install it or configure magick.exe in Settings.</translation>
+    </message>
+    <message id="settings.magick.title">
+        <source>settings.magick.title</source>
+        <translation>ImageMagick Engine (Optional)</translation>
+    </message>
+    <message id="settings.magick.path">
+        <source>settings.magick.path</source>
+        <translation>Executable Path</translation>
+    </message>
+    <message id="settings.magick.version">
+        <source>settings.magick.version</source>
+        <translation>Version</translation>
+    </message>
+    <message id="settings.magick.browse">
+        <source>settings.magick.browse</source>
+        <translation>Browse magick.exe</translation>
+    </message>
+    <message id="settings.magick.reset">
+        <source>settings.magick.reset</source>
+        <translation>Reset to Auto</translation>
+    </message>
+    <message id="home.magick.ready">
+        <source>home.magick.ready</source>
+        <translation>Ready</translation>
+    </message>
+    <message id="home.magick.missing">
+        <source>home.magick.missing</source>
+        <translation>Not Installed (Optional, for enhanced image tools)</translation>
+    </message>
+    <message id="image.tab.convert">
+        <source>image.tab.convert</source>
+        <translation>Convert</translation>
+    </message>
+    <message id="image.tab.batch">
+        <source>image.tab.batch</source>
+        <translation>Batch</translation>
+    </message>
+    <message id="image.tab.effects">
+        <source>image.tab.effects</source>
+        <translation>Effects &amp; Watermark</translation>
+    </message>
+    <message id="image.tab.tools">
+        <source>image.tab.tools</source>
+        <translation>ICO &amp; PDF Tools</translation>
+    </message>
+    <message id="image.engine.label">
+        <source>image.engine.label</source>
+        <translation>Engine</translation>
+    </message>
+    <message id="image.dropHint">
+        <source>image.dropHint</source>
+        <translation>Drop images here or click Select Files</translation>
+    </message>
+    <message id="image.keepAspect">
+        <source>image.keepAspect</source>
+        <translation>Keep Aspect Ratio</translation>
+    </message>
+    <message id="image.stripExif">
+        <source>image.stripExif</source>
+        <translation>Strip EXIF Metadata</translation>
+    </message>
+    <message id="image.autoTrim">
+        <source>image.autoTrim</source>
+        <translation>Auto Trim Borders</translation>
+    </message>
+    <message id="image.autoOrient">
+        <source>image.autoOrient</source>
+        <translation>Auto Orient</translation>
+    </message>
+    <message id="image.targetSizeKb">
+        <source>image.targetSizeKb</source>
+        <translation>Target Size (KB)</translation>
+    </message>
+    <message id="image.background">
+        <source>image.background</source>
+        <translation>Background Color</translation>
+    </message>
+    <message id="image.selectFiles">
+        <source>image.selectFiles</source>
+        <translation>Select Files</translation>
+    </message>
+    <message id="image.selectOutputDir">
+        <source>image.selectOutputDir</source>
+        <translation>Select Output Folder</translation>
+    </message>
+    <message id="image.clearList">
+        <source>image.clearList</source>
+        <translation>Clear List</translation>
+    </message>
+    <message id="image.batch.start">
+        <source>image.batch.start</source>
+        <translation>Start Batch</translation>
+    </message>
+    <message id="image.batch.count">
+        <source>image.batch.count</source>
+        <translation>%1 image(s) selected</translation>
+    </message>
+    <message id="image.batch.maxDim">
+        <source>image.batch.maxDim</source>
+        <translation>Max Dimension (px)</translation>
+    </message>
+    <message id="image.batch.outputDir">
+        <source>image.batch.outputDir</source>
+        <translation>Output Folder</translation>
+    </message>
+    <message id="image.effects.watermarkText">
+        <source>image.effects.watermarkText</source>
+        <translation>Watermark Text</translation>
+    </message>
+    <message id="image.effects.watermarkImage">
+        <source>image.effects.watermarkImage</source>
+        <translation>Watermark Image</translation>
+    </message>
+    <message id="image.effects.watermarkPos">
+        <source>image.effects.watermarkPos</source>
+        <translation>Watermark Position</translation>
+    </message>
+    <message id="image.effects.watermarkOpacity">
+        <source>image.effects.watermarkOpacity</source>
+        <translation>Opacity (%)</translation>
+    </message>
+    <message id="image.effects.roundedRadius">
+        <source>image.effects.roundedRadius</source>
+        <translation>Corner Radius (px)</translation>
+    </message>
+    <message id="image.effects.borderWidth">
+        <source>image.effects.borderWidth</source>
+        <translation>Border Width (px)</translation>
+    </message>
+    <message id="image.effects.borderColor">
+        <source>image.effects.borderColor</source>
+        <translation>Border Color</translation>
+    </message>
+    <message id="image.effects.brightness">
+        <source>image.effects.brightness</source>
+        <translation>Brightness</translation>
+    </message>
+    <message id="image.effects.saturation">
+        <source>image.effects.saturation</source>
+        <translation>Saturation</translation>
+    </message>
+    <message id="image.effects.sharpen">
+        <source>image.effects.sharpen</source>
+        <translation>Sharpen</translation>
+    </message>
+    <message id="image.effects.grayscale">
+        <source>image.effects.grayscale</source>
+        <translation>Grayscale</translation>
+    </message>
+    <message id="image.effects.autoLevel">
+        <source>image.effects.autoLevel</source>
+        <translation>Auto Level</translation>
+    </message>
+    <message id="image.effects.apply">
+        <source>image.effects.apply</source>
+        <translation>Apply Effects</translation>
+    </message>
+    <message id="image.tools.icoTitle">
+        <source>image.tools.icoTitle</source>
+        <translation>Multi-size ICO Generator</translation>
+    </message>
+    <message id="image.tools.icoDesc">
+        <source>image.tools.icoDesc</source>
+        <translation>Generate a multi-resolution Windows .ico file from a source image.</translation>
+    </message>
+    <message id="image.tools.icoSizes">
+        <source>image.tools.icoSizes</source>
+        <translation>Icon Sizes</translation>
+    </message>
+    <message id="image.tools.icoGenerate">
+        <source>image.tools.icoGenerate</source>
+        <translation>Generate ICO</translation>
+    </message>
+    <message id="image.tools.pdfMergeTitle">
+        <source>image.tools.pdfMergeTitle</source>
+        <translation>Merge Images to PDF</translation>
+    </message>
+    <message id="image.tools.pdfMergeDesc">
+        <source>image.tools.pdfMergeDesc</source>
+        <translation>Combine multiple images into a single PDF document in order.</translation>
+    </message>
+    <message id="image.tools.pdfMergeRun">
+        <source>image.tools.pdfMergeRun</source>
+        <translation>Merge to PDF</translation>
+    </message>
+    <message id="image.tools.pdfExtractTitle">
+        <source>image.tools.pdfExtractTitle</source>
+        <translation>Extract PDF Pages to Images</translation>
+    </message>
+    <message id="image.tools.pdfExtractDesc">
+        <source>image.tools.pdfExtractDesc</source>
+        <translation>Render PDF pages into individual image files at the specified DPI.</translation>
+    </message>
+    <message id="image.tools.pdfExtractRun">
+        <source>image.tools.pdfExtractRun</source>
+        <translation>Extract Pages</translation>
+    </message>
+    <message id="image.tools.dpi">
+        <source>image.tools.dpi</source>
+        <translation>DPI</translation>
+    </message>
+    <message id="image.tools.selectPdf">
+        <source>image.tools.selectPdf</source>
+        <translation>Select PDF</translation>
+    </message>
+    <message id="image.tools.pdfFormat">
+        <source>image.tools.pdfFormat</source>
+        <translation>Output Format</translation>
+    </message>
+    <message id="image.notice.enqueued">
+        <source>image.notice.enqueued</source>
+        <translation>Task added to the queue.</translation>
+    </message>
+    <message id="image.notice.selectInput">
+        <source>image.notice.selectInput</source>
+        <translation>Please select input file(s) first.</translation>
+    </message>
+    <message id="image.notice.magickRequired">
+        <source>image.notice.magickRequired</source>
+        <translation>This feature requires ImageMagick. Please install it or set magick.exe in Settings.</translation>
+    </message>
+    <message id="join.engine">
+        <source>join.engine</source>
+        <translation>Join Engine</translation>
     </message>
 </context>
 </TS>

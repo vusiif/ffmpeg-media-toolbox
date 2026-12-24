@@ -256,6 +256,8 @@ void DamageTimelineSlider::mousePressEvent(QMouseEvent *event)
             const int newVal = minimum() + static_cast<int>(frac * (maximum() - minimum()));
             setValue(newVal);
             emit sliderMoved(newVal);
+            event->accept();
+            return;
         }
     }
     ElaSlider::mousePressEvent(event);

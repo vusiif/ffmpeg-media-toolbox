@@ -1,5 +1,6 @@
 #include "ScanRepairTab.h"
 
+#include <algorithm>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -337,13 +338,25 @@ void ScanRepairTab::onExportReport()
         QTextStream out(&file);
         out << report;
         file.close();
+        ElaMessageBar::success(ElaMessageBarType::TopRight, trId("common.success"),
+                               trId("repair.qc.export") + QStringLiteral(": ") + QFileInfo(savePath).fileName(),
+                               3000, this);
+    } else {
+        ElaMessageBar::error(ElaMessageBarType::TopRight, trId("nav.repair"),
+                             file.errorString().isEmpty() ? trId("sub.saveFailed") : file.errorString(),
+                             4000, this);
     }
 }
 
 void ScanRepairTab::onExciseCorruptedSegments()
 {
-    const auto segments = m_scanner->segments();
+    auto segments = m_scanner->segments();
     if (segments.isEmpty() || m_scanFilePath.isEmpty()) return;
+
+    std::sort(segments.begin(), segments.end(),
+              [](const CorruptedSegment &a, const CorruptedSegment &b) {
+                  return a.start < b.start;
+              });
 
     double duration = m_scanDuration;
     if (duration <= 0.0 && m_probeService) {

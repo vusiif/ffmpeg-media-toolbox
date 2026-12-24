@@ -18,12 +18,15 @@
 #include "ffmpeg/FFmpegLocator.h"
 #include "i18n/LanguageManager.h"
 #include "jobs/JobQueue.h"
+#include "magick/MagickLocator.h"
 
+#include <QFileDialog>
 #include <QSettings>
 
 SettingsPage::SettingsPage(FFmpegLocator *locator, FFmpegCapabilities *caps,
                            RecentFiles *recentFiles, JobQueue *jobQueue,
                            LanguageManager *languageManager,
+                           MagickLocator *magickLocator,
                            QWidget *parent)
     : QWidget(parent)
     , m_locator(locator)
@@ -31,6 +34,7 @@ SettingsPage::SettingsPage(FFmpegLocator *locator, FFmpegCapabilities *caps,
     , m_recentFiles(recentFiles)
     , m_jobQueue(jobQueue)
     , m_languageManager(languageManager)
+    , m_magickLocator(magickLocator)
 {
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(30, 24, 30, 24);
@@ -65,9 +69,11 @@ SettingsPage::SettingsPage(FFmpegLocator *locator, FFmpegCapabilities *caps,
     m_engineCardTitle->setStyleSheet(QStringLiteral("font-weight: bold;"));
     m_rescanButton = new ElaPushButton(m_engineCard);
     m_rescanButton->setFixedHeight(32);
-    connect(m_rescanButton, &ElaPushButton::clicked, this, [=]() {
+    connect(m_rescanButton, &ElaPushButton::clicked, this, [this]() {
         m_locator->autoDetect();
-        m_caps->scan();
+        if (m_magickLocator) {
+            m_magickLocator->autoDetectAsync();
+        }
         refresh();
     });
     engineHeaderLayout->addWidget(m_engineCardTitle);
@@ -113,7 +119,84 @@ SettingsPage::SettingsPage(FFmpegLocator *locator, FFmpegCapabilities *caps,
     connect(m_locator, &FFmpegLocator::pathsChanged, this, &SettingsPage::refresh);
     connect(m_caps, &FFmpegCapabilities::capabilitiesChanged, this, &SettingsPage::refresh);
 
-    // Card 2: Preferences
+    // Card 2: ImageMagick Engine
+    m_magickCard = new ElaScrollPageArea(container);
+    m_magickCard->setMinimumHeight(0);
+    m_magickCard->setMaximumHeight(QWIDGETSIZE_MAX);
+    auto *magickLayout = new QVBoxLayout(m_magickCard);
+    magickLayout->setContentsMargins(18, 16, 18, 16);
+    magickLayout->setSpacing(14);
+
+    auto *magickHeaderLayout = new QHBoxLayout();
+    m_magickCardTitle = new ElaText(QString(), 15, m_magickCard);
+    m_magickCardTitle->setStyleSheet(QStringLiteral("font-weight: bold;"));
+    m_magickBrowseButton = new ElaPushButton(m_magickCard);
+    m_magickBrowseButton->setFixedHeight(32);
+    m_magickResetButton = new ElaPushButton(m_magickCard);
+    m_magickResetButton->setFixedHeight(32);
+    m_magickBrowseButton->setEnabled(m_magickLocator != nullptr);
+    m_magickResetButton->setEnabled(m_magickLocator != nullptr);
+
+    connect(m_magickBrowseButton, &ElaPushButton::clicked, this, [this]() {
+        if (!m_magickLocator) {
+            return;
+        }
+        const QString filter =
+#ifdef Q_OS_WIN
+            QStringLiteral("ImageMagick (magick.exe);;Executables (*.exe);;All Files (*)");
+#else
+            QStringLiteral("ImageMagick (magick);;All Files (*)");
+#endif
+        const QString path = QFileDialog::getOpenFileName(
+            this, trId("settings.magick.browse"), m_magickLocator->magickPath(), filter);
+        if (!path.isEmpty()) {
+            m_magickLocator->setCustomPath(path);
+        }
+    });
+    connect(m_magickResetButton, &ElaPushButton::clicked, this, [this]() {
+        if (m_magickLocator) {
+            m_magickLocator->resetToAutoDetect();
+        }
+    });
+
+    magickHeaderLayout->addWidget(m_magickCardTitle);
+    magickHeaderLayout->addStretch();
+    magickHeaderLayout->addWidget(m_magickBrowseButton);
+    magickHeaderLayout->addWidget(m_magickResetButton);
+    magickLayout->addLayout(magickHeaderLayout);
+
+    auto *magickForm = new QFormLayout();
+    magickForm->setSpacing(12);
+
+    m_magickStatusCaption = new ElaText(QString(), 13, m_magickCard);
+    m_magickStatusValue = new ElaText(QString(), 13, m_magickCard);
+    m_magickStatusValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+    m_magickPathCaption = new ElaText(QString(), 13, m_magickCard);
+    m_magickPathValue = new ElaText(QString(), 13, m_magickCard);
+    m_magickPathValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_magickPathValue->setWordWrap(true);
+
+    m_magickVersionCaption = new ElaText(QString(), 13, m_magickCard);
+    m_magickVersionValue = new ElaText(QString(), 13, m_magickCard);
+    m_magickVersionValue->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_magickVersionValue->setWordWrap(true);
+
+    magickForm->addRow(m_magickStatusCaption, m_magickStatusValue);
+    magickForm->addRow(m_magickPathCaption, m_magickPathValue);
+    magickForm->addRow(m_magickVersionCaption, m_magickVersionValue);
+    magickLayout->addLayout(magickForm);
+
+    containerLayout->addWidget(m_magickCard);
+
+    if (m_magickLocator) {
+        connect(m_magickLocator, &MagickLocator::pathsChanged, this, &SettingsPage::refresh);
+        connect(m_magickLocator, &MagickLocator::detectionFinished, this, [this](bool) {
+            refresh();
+        });
+    }
+
+    // Card 3: Preferences
     m_prefsCard = new ElaScrollPageArea(container);
     m_prefsCard->setMinimumHeight(0);
     m_prefsCard->setMaximumHeight(QWIDGETSIZE_MAX);
@@ -208,12 +291,27 @@ void SettingsPage::refresh()
                              .arg(m_caps->decoderCount())
                              .arg(m_caps->filterCount())
                              .arg(m_caps->hwAccelCount()));
+
+    const bool magickValid = m_magickLocator && m_magickLocator->isValid();
+    m_magickStatusValue->setText(
+        magickValid ? trId("magick.status.ready") : trId("magick.status.notFound"));
+    m_magickPathValue->setText(magickValid ? m_magickLocator->magickPath() : QStringLiteral("-"));
+    m_magickVersionValue->setText(
+        magickValid && !m_magickLocator->magickVersion().isEmpty()
+            ? m_magickLocator->magickVersion()
+            : QStringLiteral("-"));
 }
 
 void SettingsPage::retranslateUi()
 {
     m_titleLabel->setText(trId("settings.title"));
     m_engineCardTitle->setText(trId("settings.engineCard"));
+    m_magickCardTitle->setText(trId("settings.magick.title"));
+    m_magickStatusCaption->setText(trId("ffmpeg.status") + QStringLiteral(":"));
+    m_magickPathCaption->setText(trId("settings.magick.path") + QStringLiteral(":"));
+    m_magickVersionCaption->setText(trId("settings.magick.version") + QStringLiteral(":"));
+    m_magickBrowseButton->setText(trId("settings.magick.browse"));
+    m_magickResetButton->setText(trId("settings.magick.reset"));
     m_prefsCardTitle->setText(trId("settings.prefsCard"));
 
     m_statusCaption->setText(trId("ffmpeg.status") + QStringLiteral(":"));

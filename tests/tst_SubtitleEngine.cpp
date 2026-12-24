@@ -13,9 +13,11 @@ class SubtitleEngineTest : public QObject
 private slots:
     void timestampParsingAndFormatting();
     void srtParsingAndSerializationRoundTrip();
+    void bomHandling();
     void vttParsingAndSerialization();
     void assSerialization();
     void timingTransformations();
+    void splitCjkText();
     void timeLookup();
     void whisperCommandGeneration();
 };
@@ -77,6 +79,23 @@ void SubtitleEngineTest::srtParsingAndSerializationRoundTrip()
     QCOMPARE(roundTripItems[1].durationMs(), 2700);
 }
 
+void SubtitleEngineTest::bomHandling()
+{
+    const QString bomSrt = QString(QChar(0xFEFF)) + QStringLiteral(
+        "1\n00:00:00,500 --> 00:00:02,000\nFirst cue\n\n"
+        "2\n00:00:02,500 --> 00:00:04,000\nSecond cue\n");
+    const QList<SubtitleItem> srtItems = SubtitleEngine::parseSrt(bomSrt);
+    QCOMPARE(srtItems.size(), 2);
+    QCOMPARE(srtItems[0].id, 1);
+    QCOMPARE(srtItems[0].text, QStringLiteral("First cue"));
+
+    const QString bomVtt = QString(QChar(0xFEFF)) + QStringLiteral(
+        "WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nVTT cue\n");
+    const QList<SubtitleItem> vttItems = SubtitleEngine::parseVtt(bomVtt);
+    QCOMPARE(vttItems.size(), 1);
+    QCOMPARE(vttItems[0].text, QStringLiteral("VTT cue"));
+}
+
 void SubtitleEngineTest::vttParsingAndSerialization()
 {
     const QString sampleVtt = QStringLiteral(
@@ -113,6 +132,15 @@ void SubtitleEngineTest::assSerialization()
     QVERIFY(ass.contains(QStringLiteral("[V4+ Styles]")));
     QVERIFY(ass.contains(QStringLiteral("[Events]")));
     QVERIFY(ass.contains(QStringLiteral("Dialogue: 0,0:00:01.50,0:00:04.50,Default,,0,0,0,,Line A\\NLine B")));
+
+    // Verify override braces are neutralized and title newlines are stripped
+    SubtitleItem injected;
+    injected.startTimeMs = 0;
+    injected.endTimeMs = 1000;
+    injected.text = QStringLiteral("{\\pos(0,0)}Hello");
+    const QString safeAss = SubtitleEngine::serializeAss({injected}, QStringLiteral("Bad\r\nTitle"));
+    QVERIFY(safeAss.contains(QStringLiteral("Title: BadTitle\n")));
+    QVERIFY(!safeAss.contains(QStringLiteral("{\\pos(0,0)}")));
 }
 
 void SubtitleEngineTest::timingTransformations()
@@ -166,6 +194,22 @@ void SubtitleEngineTest::timingTransformations()
     QCOMPARE(items[1].endTimeMs, 8000);
 }
 
+void SubtitleEngineTest::splitCjkText()
+{
+    QList<SubtitleItem> items;
+    SubtitleItem cjk;
+    cjk.id = 1;
+    cjk.startTimeMs = 0;
+    cjk.endTimeMs = 4000;
+    cjk.text = QStringLiteral("你好世界测试文本");
+    items.append(cjk);
+
+    QVERIFY(SubtitleEngine::splitItem(items, 0, 2000));
+    QCOMPARE(items.size(), 2);
+    QCOMPARE(items[0].text, QStringLiteral("你好世界"));
+    QCOMPARE(items[1].text, QStringLiteral("测试文本"));
+}
+
 void SubtitleEngineTest::timeLookup()
 {
     QList<SubtitleItem> items;
@@ -194,6 +238,8 @@ void SubtitleEngineTest::whisperCommandGeneration()
     const QStringList extractArgs = WhisperPipeline::buildAudioExtractionCommand(
         QStringLiteral("movie.mp4"), QStringLiteral("speech.wav"));
 
+    QVERIFY(extractArgs.contains(QStringLiteral("-map")));
+    QVERIFY(extractArgs.contains(QStringLiteral("0:a:0?")));
     QVERIFY(extractArgs.contains(QStringLiteral("-ar")));
     QVERIFY(extractArgs.contains(QStringLiteral("16000")));
     QVERIFY(extractArgs.contains(QStringLiteral("-ac")));

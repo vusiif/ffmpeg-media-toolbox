@@ -148,16 +148,17 @@ SmartCutPlan SmartCutEngine::planSmartCut(const QString &inputPath, const QStrin
                                          const QVector<double> &keyframes,
                                          const QString &tempDir)
 {
+    constexpr double kAlignTolerance = 0.001; // matches millisecond CLI formatting precision
     SmartCutPlan plan;
     plan.finalOutput = outputPath;
-    if (endSec <= startSec) return plan;
+    if (endSec - startSec <= kAlignTolerance) return plan;
 
     const QString baseDir = tempDir.isEmpty() ? QFileInfo(outputPath).absolutePath() : tempDir;
     const QString stem = QFileInfo(outputPath).completeBaseName();
     const QString ext = QFileInfo(outputPath).suffix().isEmpty() ? QStringLiteral("mp4") : QFileInfo(outputPath).suffix();
 
     // 1. If keyframes list is empty, or both start and end are already aligned to keyframes:
-    if (!keyframes.isEmpty() && (isKeyframeAligned(startSec, keyframes, 0.000001) && isKeyframeAligned(endSec, keyframes, 0.000001))) {
+    if (!keyframes.isEmpty() && (isKeyframeAligned(startSec, keyframes, kAlignTolerance) && isKeyframeAligned(endSec, keyframes, kAlignTolerance))) {
         SmartChunk chunk;
         chunk.type = SmartChunk::ChunkType::StreamCopy;
         chunk.startSec = startSec;
@@ -193,7 +194,7 @@ SmartCutPlan SmartCutEngine::planSmartCut(const QString &inputPath, const QStrin
 
     // 3. Multi-GOP Smart Cut:
     // Head: decode & re-encode from startSec up to the next keyframe
-    if (!isKeyframeAligned(startSec, keyframes, 0.000001) && nextKeyAfterStart > startSec) {
+    if (!isKeyframeAligned(startSec, keyframes, kAlignTolerance) && (nextKeyAfterStart - startSec) > kAlignTolerance) {
         SmartChunk head;
         head.type = SmartChunk::ChunkType::Reencode;
         head.startSec = startSec;
@@ -203,9 +204,9 @@ SmartCutPlan SmartCutEngine::planSmartCut(const QString &inputPath, const QStrin
     }
 
     // Body: lossless stream copy from aligned keyframe to last aligned keyframe
-    const double bodyStart = isKeyframeAligned(startSec, keyframes, 0.000001) ? startSec : nextKeyAfterStart;
-    const double bodyEnd = isKeyframeAligned(endSec, keyframes, 0.000001) ? endSec : prevKeyBeforeEnd;
-    if (bodyEnd > bodyStart) {
+    const double bodyStart = isKeyframeAligned(startSec, keyframes, kAlignTolerance) ? startSec : nextKeyAfterStart;
+    const double bodyEnd = isKeyframeAligned(endSec, keyframes, kAlignTolerance) ? endSec : prevKeyBeforeEnd;
+    if ((bodyEnd - bodyStart) > kAlignTolerance) {
         SmartChunk body;
         body.type = SmartChunk::ChunkType::StreamCopy;
         body.startSec = bodyStart;
@@ -215,7 +216,7 @@ SmartCutPlan SmartCutEngine::planSmartCut(const QString &inputPath, const QStrin
     }
 
     // Tail: decode & re-encode from last keyframe up to endSec
-    if (!isKeyframeAligned(endSec, keyframes, 0.000001) && endSec > prevKeyBeforeEnd) {
+    if (!isKeyframeAligned(endSec, keyframes, kAlignTolerance) && (endSec - prevKeyBeforeEnd) > kAlignTolerance) {
         SmartChunk tail;
         tail.type = SmartChunk::ChunkType::Reencode;
         tail.startSec = prevKeyBeforeEnd;
@@ -260,8 +261,10 @@ QString SmartCutEngine::generateConcatFileList(const QStringList &filePaths)
 {
     QString result;
     for (const QString &path : filePaths) {
-        // Replace single quotes for safety
+        // Strip CR/LF to prevent ffconcat directive injection and escape single quotes.
         QString sanitized = path;
+        sanitized.remove(QLatin1Char('\r'));
+        sanitized.remove(QLatin1Char('\n'));
         sanitized.replace(QLatin1Char('\\'), QLatin1Char('/'));
         sanitized.replace(QLatin1Char('\''), QStringLiteral("'\\''"));
         result += QStringLiteral("file '%1'\n").arg(sanitized);

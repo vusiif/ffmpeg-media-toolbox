@@ -1,5 +1,6 @@
 #include "UntruncProcess.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -41,17 +42,37 @@ bool UntruncProcess::start(const QString &program, const QString &referenceFile,
     m_lastError.clear();
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
+    m_preRunSnapshot.clear();
 
-    const QFileInfo corruptInfo(corruptedFile);
-    m_process->setWorkingDirectory(corruptInfo.absolutePath());
-
-    if (program.isEmpty() || !QFileInfo::exists(program)) {
+    const QFileInfo progInfo(program);
+    if (program.isEmpty() || !progInfo.exists() || !progInfo.isFile()) {
         m_lastError = QStringLiteral("Untrunc executable not found");
         setState(State::Failed);
         emit logMessage(m_lastError);
         emit finished(false, QString());
         return false;
     }
+
+    const QFileInfo refInfo(referenceFile);
+    if (referenceFile.isEmpty() || !refInfo.exists() || !refInfo.isFile()) {
+        m_lastError = QStringLiteral("Reference file does not exist: %1").arg(referenceFile);
+        setState(State::Failed);
+        emit logMessage(m_lastError);
+        emit finished(false, QString());
+        return false;
+    }
+
+    const QFileInfo corruptInfo(corruptedFile);
+    if (corruptedFile.isEmpty() || !corruptInfo.exists() || !corruptInfo.isFile()) {
+        m_lastError = QStringLiteral("Corrupted file does not exist: %1").arg(corruptedFile);
+        setState(State::Failed);
+        emit logMessage(m_lastError);
+        emit finished(false, QString());
+        return false;
+    }
+
+    m_process->setWorkingDirectory(corruptInfo.absolutePath());
+    snapshotDirectory(corruptInfo.absolutePath());
 
     const QStringList args = {
         QStringLiteral("-s"),
@@ -117,15 +138,81 @@ QString UntruncProcess::predictFixedPath(const QString &referenceFile, const QSt
                        + corruptInfo.completeBaseName() + QStringLiteral("_fixed.") + refExt;
     if (QFileInfo::exists(p2)) return p2;
 
-    // Check directory for any newly formed fixed files matching the base
+    // Check directory for fixed files matching exact stem prefix without wildcard metacharacters
     const QDir dir(corruptInfo.absolutePath());
-    const QStringList matches = dir.entryList({corruptInfo.completeBaseName() + QStringLiteral("*_fixed*")},
-                                              QDir::Files, QDir::Time);
-    if (!matches.isEmpty()) {
-        return dir.absoluteFilePath(matches.first());
+    const QString stem = corruptInfo.completeBaseName();
+    const QFileInfoList entries = dir.entryInfoList(QDir::Files, QDir::Time);
+    for (const QFileInfo &entry : entries) {
+        const QString name = entry.fileName();
+        if (name.startsWith(stem, Qt::CaseInsensitive) &&
+            name.contains(QLatin1String("_fixed"), Qt::CaseInsensitive)) {
+            return entry.absoluteFilePath();
+        }
     }
 
     return p1;
+}
+
+void UntruncProcess::snapshotDirectory(const QString &dirPath)
+{
+    m_preRunSnapshot.clear();
+    const QDir dir(dirPath);
+    const QFileInfoList entries = dir.entryInfoList(QDir::Files);
+    for (const QFileInfo &entry : entries) {
+        m_preRunSnapshot.insert(entry.fileName(),
+                                qMakePair(entry.size(), entry.lastModified().toMSecsSinceEpoch()));
+    }
+}
+
+bool UntruncProcess::isFreshFile(const QString &filePath) const
+{
+    const QFileInfo info(filePath);
+    if (!info.exists() || !info.isFile() || info.size() <= 0) {
+        return false;
+    }
+    const auto it = m_preRunSnapshot.constFind(info.fileName());
+    if (it == m_preRunSnapshot.constEnd()) {
+        return true;
+    }
+    return (info.lastModified().toMSecsSinceEpoch() > it->second) || (info.size() != it->first);
+}
+
+QString UntruncProcess::findOutputFileAfterRun() const
+{
+    const QFileInfo refInfo(m_referenceFile);
+    QString refExt = refInfo.suffix().toLower();
+    if (refExt.isEmpty()) refExt = QStringLiteral("mp4");
+
+    const QString p1 = m_corruptedFile + QStringLiteral("_fixed.") + refExt;
+    if (isFreshFile(p1)) return p1;
+
+    const QFileInfo corruptInfo(m_corruptedFile);
+    const QString p2 = corruptInfo.absolutePath() + QStringLiteral("/")
+                       + corruptInfo.completeBaseName() + QStringLiteral("_fixed.") + refExt;
+    if (isFreshFile(p2)) return p2;
+
+    const QDir dir(corruptInfo.absolutePath());
+    const QString stem = corruptInfo.completeBaseName();
+    const QFileInfoList entries = dir.entryInfoList(QDir::Files, QDir::Time);
+    for (const QFileInfo &entry : entries) {
+        const QString name = entry.fileName();
+        if (name.startsWith(stem, Qt::CaseInsensitive) &&
+            name.contains(QLatin1String("_fixed"), Qt::CaseInsensitive) &&
+            isFreshFile(entry.absoluteFilePath())) {
+            return entry.absoluteFilePath();
+        }
+    }
+
+    return QString();
+}
+
+void UntruncProcess::appendLastError(const QString &text)
+{
+    if (text.isEmpty()) return;
+    m_lastError.append(text);
+    if (m_lastError.size() > kMaxLastErrorChars) {
+        m_lastError = m_lastError.right(kMaxLastErrorChars);
+    }
 }
 
 void UntruncProcess::setState(State state)
@@ -166,47 +253,98 @@ void UntruncProcess::processOutputBuffer(QString &buffer)
     }
 }
 
+void UntruncProcess::processRawBuffer(QByteArray &buffer, bool isStderr)
+{
+    static const QRegularExpression pctRegex(QStringLiteral(R"((\d+(?:\.\d+)?)\s*%)"));
+
+    int idx = -1;
+    while (true) {
+        const int rIdx = buffer.indexOf('\r');
+        const int nIdx = buffer.indexOf('\n');
+        if (rIdx < 0 && nIdx < 0) break;
+        if (rIdx >= 0 && nIdx >= 0) {
+            idx = qMin(rIdx, nIdx);
+        } else {
+            idx = qMax(rIdx, nIdx);
+        }
+
+        int skip = 1;
+        if (idx + 1 < buffer.size()) {
+            const char c1 = buffer.at(idx);
+            const char c2 = buffer.at(idx + 1);
+            if ((c1 == '\r' && c2 == '\n') || (c1 == '\n' && c2 == '\r')) {
+                skip = 2;
+            }
+        }
+
+        const QString line = QString::fromUtf8(buffer.left(idx)).trimmed();
+        buffer.remove(0, idx + skip);
+
+        if (!line.isEmpty()) {
+            if (isStderr) {
+                appendLastError(line + QLatin1Char('\n'));
+            }
+            const auto match = pctRegex.match(line);
+            if (match.hasMatch()) {
+                const double pct = match.captured(1).toDouble();
+                emit progressChanged(qBound(0.0, pct / 100.0, 1.0));
+            }
+            emit logMessage(line);
+        }
+    }
+}
+
 void UntruncProcess::onReadyReadStdout()
 {
-    m_stdoutBuffer.append(QString::fromUtf8(m_process->readAllStandardOutput()));
-    processOutputBuffer(m_stdoutBuffer);
+    m_stdoutBuffer.append(m_process->readAllStandardOutput());
+    processRawBuffer(m_stdoutBuffer, false);
 }
 
 void UntruncProcess::onReadyReadStderr()
 {
-    const QString err = QString::fromUtf8(m_process->readAllStandardError());
-    m_lastError.append(err);
-    m_stderrBuffer.append(err);
-    processOutputBuffer(m_stderrBuffer);
+    m_stderrBuffer.append(m_process->readAllStandardError());
+    processRawBuffer(m_stderrBuffer, true);
 }
 
 void UntruncProcess::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 {
-    // Flush any remaining buffers
-    if (!m_stdoutBuffer.trimmed().isEmpty()) {
-        emit logMessage(m_stdoutBuffer.trimmed());
+    // Drain any unread data and flush trailing partial lines
+    onReadyReadStdout();
+    onReadyReadStderr();
+
+    if (!m_stdoutBuffer.isEmpty()) {
+        const QString tail = QString::fromUtf8(m_stdoutBuffer).trimmed();
         m_stdoutBuffer.clear();
+        if (!tail.isEmpty()) {
+            emit logMessage(tail);
+        }
     }
-    if (!m_stderrBuffer.trimmed().isEmpty()) {
-        emit logMessage(m_stderrBuffer.trimmed());
+    if (!m_stderrBuffer.isEmpty()) {
+        const QString tail = QString::fromUtf8(m_stderrBuffer).trimmed();
         m_stderrBuffer.clear();
+        if (!tail.isEmpty()) {
+            appendLastError(tail);
+            emit logMessage(tail);
+        }
     }
 
     if (m_state == State::Cancelled) {
+        m_preRunSnapshot.clear();
         emit finished(false, QString());
         return;
     }
 
-    const QString fixed = predictFixedPath(m_referenceFile, m_corruptedFile);
-    const bool fixedExists = QFileInfo::exists(fixed);
+    const QString freshFixed = findOutputFileAfterRun();
+    m_preRunSnapshot.clear();
 
-    // Untrunc returns 0 on success, or even if non-zero exit code, check if fixed file was created and is non-empty
-    const bool success = (exitStatus == QProcess::NormalExit) &&
-                         (exitCode == 0 || (fixedExists && QFileInfo(fixed).size() > 0));
+    const bool hasFreshOutput = !freshFixed.isEmpty();
+    // Only treat non-zero exit as success if a newly created/updated non-empty file was produced during this run.
+    const bool success = (exitStatus == QProcess::NormalExit) && hasFreshOutput &&
+                         (exitCode == 0 || QFileInfo(freshFixed).size() > 0);
 
-    if (success && fixedExists) {
+    if (success) {
         emit progressChanged(1.0);
-        m_fixedFilePath = fixed;
+        m_fixedFilePath = freshFixed;
         setState(State::Finished);
         emit finished(true, m_fixedFilePath);
     } else {
@@ -217,7 +355,9 @@ void UntruncProcess::onFinished(int exitCode, QProcess::ExitStatus exitStatus)
 
 void UntruncProcess::onErrorOccurred(QProcess::ProcessError error)
 {
+    if (m_state == State::Cancelled) return;
     if (error == QProcess::FailedToStart) {
+        m_preRunSnapshot.clear();
         m_lastError = QStringLiteral("Failed to start untrunc process");
         setState(State::Failed);
         emit finished(false, QString());

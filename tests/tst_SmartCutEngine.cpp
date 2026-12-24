@@ -191,6 +191,12 @@ void tst_SmartCutEngine::testConcatDemuxerAndList()
     QVERIFY(listContent.contains(QStringLiteral("file 'C:/a/part1.mp4'")));
     QVERIFY(listContent.contains(QStringLiteral("file 'C:/a/part2.mp4'")));
 
+    // Verify CR/LF injection characters are stripped from concat entries
+    const QString injected = SmartCutEngine::generateConcatFileList(
+        {QStringLiteral("C:/a/clip\nfile 'evil.mp4'\r.mp4")});
+    QCOMPARE(injected.count(QLatin1Char('\n')), 1);
+    QVERIFY(!injected.contains(QLatin1Char('\r')));
+
     const QStringList concatCmd = SmartCutEngine::buildConcatDemuxer(QStringLiteral("list.txt"), QStringLiteral("out.mp4"));
     QVERIFY(concatCmd.contains(QStringLiteral("concat")));
     QVERIFY(concatCmd.contains(QStringLiteral("-safe")));

@@ -7,6 +7,7 @@
 #include "ElaComboBox.h"
 #include "ElaDoubleSpinBox.h"
 #include "ElaLineEdit.h"
+#include "ElaMessageBar.h"
 #include "ElaPushButton.h"
 #include "ElaScrollPageArea.h"
 #include "ElaSpinBox.h"
@@ -78,11 +79,14 @@ void VideoFramesTab::initGifCard()
     m_openGifStudioBtn->setFixedHeight(36);
     connect(m_openGifStudioBtn, &ElaPushButton::clicked, this, &VideoFramesTab::openGifStudio);
 
-    m_gifButton = createCardButton(m_gifCard);
+    m_gifButton = new ElaPushButton(m_gifCard);
+    m_gifButton->setFixedHeight(36);
+    m_gifButton->setMinimumWidth(140);
     connect(m_gifButton, &ElaPushButton::clicked, this, &VideoFramesTab::makeGif);
 
     auto *gifBtnRow = new QHBoxLayout();
     gifBtnRow->addWidget(m_openGifStudioBtn);
+    gifBtnRow->addStretch();
     gifBtnRow->addWidget(m_gifButton);
     qobject_cast<QVBoxLayout *>(m_gifCard->layout())->addLayout(gifBtnRow);
 
@@ -163,13 +167,27 @@ void VideoFramesTab::sequence()
     if (pattern.isEmpty()) return;
 
     if (imagesToVideo) {
-        const QString output = QFileInfo(pattern).absolutePath() + QStringLiteral("/sequence.mp4");
+        QString resolvedPattern = pattern;
+        if (!QFileInfo(resolvedPattern).isAbsolute()) {
+            if (!m_inputFile.isEmpty()) {
+                resolvedPattern = QFileInfo(m_inputFile).absolutePath() + QStringLiteral("/") + resolvedPattern;
+            } else {
+                ElaMessageBar::warning(ElaMessageBarType::TopRight,
+                                       trId("video.sequence"),
+                                       trId("convert.invalidFile"),
+                                       3000, this);
+                return;
+            }
+        }
+        const int fps = qMax(1, qRound(m_seqFps->value()));
+        const QString output = QFileInfo(resolvedPattern).absolutePath() + QStringLiteral("/sequence.mp4");
         enqueue(trId("video.job.seqToVideo"),
-                m_builder->buildImageSequenceToVideo(pattern, output,
-                                                     static_cast<int>(m_seqFps->value())));
+                m_builder->buildImageSequenceToVideo(resolvedPattern, output, fps));
     } else {
         if (m_inputFile.isEmpty()) return;
-        const QString output = QFileInfo(m_inputFile).absolutePath() + QStringLiteral("/") + pattern;
+        const QString output = QFileInfo(pattern).isAbsolute()
+            ? pattern
+            : QFileInfo(m_inputFile).absolutePath() + QStringLiteral("/") + pattern;
         enqueue(trId("video.job.videoToSeq"),
                 m_builder->buildVideoToImageSequence(m_inputFile, output, m_seqFps->value()));
     }
@@ -197,4 +215,6 @@ void VideoFramesTab::retranslateUi()
     m_seqPatternCaption->setText(trId("video.seq.pattern") + QStringLiteral(":"));
     m_seqFpsCaption->setText(trId("common.fps") + QStringLiteral(":"));
     m_seqButton->setText(trId("convert.addToQueue"));
+
+    if (m_gifDialog) m_gifDialog->retranslateUi();
 }

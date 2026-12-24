@@ -2,6 +2,7 @@
 
 #include <QObject>
 #include <QString>
+#include <atomic>
 
 class UntruncLocator : public QObject
 {
@@ -25,8 +26,11 @@ public:
 signals:
     void availabilityChanged(bool available);
     void pathChanged(const QString &path);
+    void scanCompleted();
 
 private:
     QString m_untruncPath;
     bool m_available = false;
+    bool m_scanning = false;
+    std::atomic<uint64_t> m_scanGeneration{0};
 };
