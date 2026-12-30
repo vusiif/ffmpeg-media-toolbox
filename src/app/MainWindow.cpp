@@ -18,6 +18,7 @@
 #include "pages/HomePage.h"
 #include "pages/ImagePage.h"
 #include "pages/JoinPage.h"
+#include "pages/SynergyPage.h"
 #include "pages/QueuePage.h"
 #include "pages/RepairPage.h"
 #include "pages/SettingsPage.h"
@@ -242,6 +243,7 @@ void MainWindow::initPages()
                                     m_ffmpegCaps, m_recentFiles, m_jobQueue, this);
     m_imagePage = new ImagePage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_magickLocator, this);
     m_joinPage = new JoinPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_magickLocator, this);
+    m_synergyPage = new SynergyPage(m_ffmpegLocator, m_magickLocator, m_mediaProbe, m_jobQueue, this);
     m_videoPage = new VideoPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_mediaProbe, this);
     m_audioPage = new AudioPage(m_ffmpegLocator, m_commandBuilder, m_jobQueue, m_mediaProbe, this);
     m_repairPage = new RepairPage(m_ffmpegLocator, m_mediaProbe, m_untruncLocator, m_jobQueue, this);
@@ -267,6 +269,7 @@ void MainWindow::initPages()
     addPageNode(trId("nav.audio"), m_audioPage, ElaIconType::Music);
     addPageNode(trId("nav.image"), m_imagePage, ElaIconType::Image);
     addPageNode(trId("image.join"), m_joinPage, ElaIconType::Link);
+    addPageNode(trId("nav.synergy"), m_synergyPage, ElaIconType::LayerGroup);
     addPageNode(trId("nav.repair"), m_repairPage, ElaIconType::Wrench);
     addPageNode(trId("nav.batch"), m_batchPage, ElaIconType::Box);
     addPageNode(trId("nav.queue"), m_queuePage, ElaIconType::List);
@@ -290,6 +293,9 @@ void MainWindow::retranslateUi()
     setNavigationNodeTitle(m_audioPage->property("ElaPageKey").toString(), trId("nav.audio"));
     setNavigationNodeTitle(m_imagePage->property("ElaPageKey").toString(), trId("nav.image"));
     setNavigationNodeTitle(m_joinPage->property("ElaPageKey").toString(), trId("image.join"));
+    if (m_synergyPage) {
+        setNavigationNodeTitle(m_synergyPage->property("ElaPageKey").toString(), trId("nav.synergy"));
+    }
     setNavigationNodeTitle(m_repairPage->property("ElaPageKey").toString(), trId("nav.repair"));
     setNavigationNodeTitle(m_batchPage->property("ElaPageKey").toString(), trId("nav.batch"));
     setNavigationNodeTitle(m_queuePage->property("ElaPageKey").toString(), trId("nav.queue"));
@@ -301,6 +307,9 @@ void MainWindow::retranslateUi()
     m_audioPage->retranslateUi();
     m_imagePage->retranslateUi();
     m_joinPage->retranslateUi();
+    if (m_synergyPage) {
+        m_synergyPage->retranslateUi();
+    }
     m_repairPage->retranslateUi();
     m_batchPage->retranslateUi();
     m_queuePage->retranslateUi();

@@ -3163,5 +3163,149 @@
         <source>join.engine</source>
         <translation>Join Engine</translation>
     </message>
+    <message id="nav.synergy">
+        <source>nav.synergy</source>
+        <translation>Dual-Engine Synergy</translation>
+    </message>
+    <message id="synergy.title">
+        <source>synergy.title</source>
+        <translation>FFmpeg × ImageMagick Synergy Studio</translation>
+    </message>
+    <message id="synergy.status.ready">
+        <source>synergy.status.ready</source>
+        <translation>Both Engines Ready</translation>
+    </message>
+    <message id="synergy.status.missing">
+        <source>synergy.status.missing</source>
+        <translation>Requires FFmpeg &amp; ImageMagick</translation>
+    </message>
+    <message id="synergy.notice.enginesRequired">
+        <source>synergy.notice.enginesRequired</source>
+        <translation>Both FFmpeg and ImageMagick are required for dual-engine workflows. Please configure them in Settings.</translation>
+    </message>
+    <message id="synergy.notice.enqueued">
+        <source>synergy.notice.enqueued</source>
+        <translation>Dual-engine task added to queue.</translation>
+    </message>
+    <message id="synergy.notice.selectVideo">
+        <source>synergy.notice.selectVideo</source>
+        <translation>Please select a valid input video file first.</translation>
+    </message>
+    <message id="synergy.tab.contactSheet">
+        <source>synergy.tab.contactSheet</source>
+        <translation>Contact Sheet</translation>
+    </message>
+    <message id="synergy.tab.overlayCard">
+        <source>synergy.tab.overlayCard</source>
+        <translation>Overlay Card</translation>
+    </message>
+    <message id="synergy.tab.optimizedAnim">
+        <source>synergy.tab.optimizedAnim</source>
+        <translation>Optimized Animation</translation>
+    </message>
+    <message id="synergy.cs.desc">
+        <source>synergy.cs.desc</source>
+        <translation>Extract evenly spaced video frames with FFmpeg and compose a labeled thumbnail grid with ImageMagick montage.</translation>
+    </message>
+    <message id="synergy.cs.grid">
+        <source>synergy.cs.grid</source>
+        <translation>Grid (Columns × Rows)</translation>
+    </message>
+    <message id="synergy.cs.tileWidth">
+        <source>synergy.cs.tileWidth</source>
+        <translation>Tile Width (px)</translation>
+    </message>
+    <message id="synergy.cs.spacing">
+        <source>synergy.cs.spacing</source>
+        <translation>Tile Spacing (px)</translation>
+    </message>
+    <message id="synergy.cs.bgColor">
+        <source>synergy.cs.bgColor</source>
+        <translation>Background Color</translation>
+    </message>
+    <message id="synergy.cs.headerTitle">
+        <source>synergy.cs.headerTitle</source>
+        <translation>Header Title</translation>
+    </message>
+    <message id="synergy.cs.headerPlaceholder">
+        <source>synergy.cs.headerPlaceholder</source>
+        <translation>Optional contact sheet header title...</translation>
+    </message>
+    <message id="synergy.cs.generate">
+        <source>synergy.cs.generate</source>
+        <translation>Generate Contact Sheet</translation>
+    </message>
+    <message id="synergy.card.desc">
+        <source>synergy.card.desc</source>
+        <translation>Render a crisp rounded lower-third/overlay card with ImageMagick, then composite it onto video with FFmpeg.</translation>
+    </message>
+    <message id="synergy.card.titleText">
+        <source>synergy.card.titleText</source>
+        <translation>Card Title</translation>
+    </message>
+    <message id="synergy.card.subtitleText">
+        <source>synergy.card.subtitleText</source>
+        <translation>Card Subtitle</translation>
+    </message>
+    <message id="synergy.card.iconImage">
+        <source>synergy.card.iconImage</source>
+        <translation>Icon Image</translation>
+    </message>
+    <message id="synergy.card.position">
+        <source>synergy.card.position</source>
+        <translation>Overlay Position</translation>
+    </message>
+    <message id="synergy.card.margin">
+        <source>synergy.card.margin</source>
+        <translation>Margin (px)</translation>
+    </message>
+    <message id="synergy.card.size">
+        <source>synergy.card.size</source>
+        <translation>Card Size (W × H)</translation>
+    </message>
+    <message id="synergy.card.radius">
+        <source>synergy.card.radius</source>
+        <translation>Corner Radius (px)</translation>
+    </message>
+    <message id="synergy.card.colors">
+        <source>synergy.card.colors</source>
+        <translation>Colors (Bg / Text / Accent)</translation>
+    </message>
+    <message id="synergy.card.timeRange">
+        <source>synergy.card.timeRange</source>
+        <translation>Visible Window (s, 0 = full)</translation>
+    </message>
+    <message id="synergy.card.generate">
+        <source>synergy.card.generate</source>
+        <translation>Generate Overlay Video</translation>
+    </message>
+    <message id="synergy.anim.desc">
+        <source>synergy.anim.desc</source>
+        <translation>Extract video frames with FFmpeg, then apply ImageMagick color tuning, trimming, sharpening, and animation optimization.</translation>
+    </message>
+    <message id="synergy.anim.timeRange">
+        <source>synergy.anim.timeRange</source>
+        <translation>Clip Window (Start / Duration)</translation>
+    </message>
+    <message id="synergy.anim.fpsWidth">
+        <source>synergy.anim.fpsWidth</source>
+        <translation>FPS &amp; Output Width</translation>
+    </message>
+    <message id="synergy.anim.maxColors">
+        <source>synergy.anim.maxColors</source>
+        <translation>Max Palette Colors (GIF)</translation>
+    </message>
+    <message id="synergy.anim.fuzz">
+        <source>synergy.anim.fuzz</source>
+        <translation>Color Fuzz % (GIF)</translation>
+    </message>
+    <message id="synergy.anim.postFx">
+        <source>synergy.anim.postFx</source>
+        <translation>Post-Processing Effects</translation>
+    </message>
+    <message id="synergy.anim.generate">
+        <source>synergy.anim.generate</source>
+        <translation>Generate Optimized Animation</translation>
+    </message>
 </context>
 </TS>

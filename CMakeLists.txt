@@ -137,6 +137,8 @@ set(FFMEDIA_CORE_SOURCES
     src/magick/MagickLocator.cpp
     src/magick/MagickCommandBuilder.h
     src/magick/MagickCommandBuilder.cpp
+    src/synergy/MediaSynergyBuilder.h
+    src/synergy/MediaSynergyBuilder.cpp
 )
 
 set(APP_SOURCES
@@ -171,6 +173,8 @@ set(APP_SOURCES
     src/app/pages/image/ImageToolsTab.cpp
     src/app/pages/JoinPage.h
     src/app/pages/JoinPage.cpp
+    src/app/pages/SynergyPage.h
+    src/app/pages/SynergyPage.cpp
     src/app/pages/BatchPage.h
     src/app/pages/BatchPage.cpp
     src/app/pages/batch/BatchFileListCard.h
@@ -332,7 +336,7 @@ endif()
 
 enable_testing()
 
-foreach(test_name IN ITEMS FFmpegCommandBuilder FFmpegProcess JobListModel OutputEstimate OutputNaming Parsers RecentFiles RemuxPolicy Job JobQueue PresetManager BatchPipeline UntruncProcess CorruptedVideoScanner VideoQualityEvaluator SmartCutEngine CutExport MediaFilterStudio BatchProcessing SubtitleEngine MultiTrackCompositor AnimatedImageEngine PlayerNavigation AudioTagEngine MediaSalvageEngine MagickEngine)
+foreach(test_name IN ITEMS FFmpegCommandBuilder FFmpegProcess JobListModel OutputEstimate OutputNaming Parsers RecentFiles RemuxPolicy Job JobQueue PresetManager BatchPipeline UntruncProcess CorruptedVideoScanner VideoQualityEvaluator SmartCutEngine CutExport MediaFilterStudio BatchProcessing SubtitleEngine MultiTrackCompositor AnimatedImageEngine PlayerNavigation AudioTagEngine MediaSalvageEngine MagickEngine MediaSynergy)
     add_executable(tst_${test_name} tests/tst_${test_name}.cpp)
     target_link_libraries(tst_${test_name} PRIVATE ffmedia-core Qt6::Test)
     add_test(NAME ${test_name} COMMAND tst_${test_name})

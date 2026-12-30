@@ -170,7 +170,7 @@ ctest --test-dir cmake-build-release --output-on-failure
 │   │   ├── MainWindow.*    # 主窗口框架、系统托盘与路由
 │   │   ├── RecentFiles.*   # 最近文件记录持久化
 │   │   ├── dialogs/        # 8 个工作室弹窗 (ABCompare, AudioTag, Filter, Gif, LosslessCut, Pip, Subtitle, VideoQuality)
-│   │   ├── pages/          # 业务页面 (Home, Convert, Video, Audio, Batch, Image, Join, Queue, Repair, Settings)
+│   │   ├── pages/          # 业务页面 (Home, Convert, Video, Audio, Batch, Image, Join, Synergy, Queue, Repair, Settings)
 │   │   │   ├── batch/      # 批量处理卡片组件 (FileList, Options, Pipeline, Matrix)
 │   │   │   ├── convert/    # 格式转换卡片组件 (Source, Codec, Advanced, Preview)
 │   │   │   ├── image/      # 图像处理标签页 (Convert, Batch, Effects, Tools)
@@ -193,11 +193,12 @@ ctest --test-dir cmake-build-release --output-on-failure
 │   ├── presets/            # 转码配置预设管理器 (PresetManager)
 │   ├── quality/            # VMAF / SSIM / PSNR 视频质量评估引擎 (VideoQualityEvaluator)
 │   ├── repair/             # Untrunc 定位寻址、重建进程与急救引擎 (MediaSalvageEngine)
-│   └── subtitles/          # 字幕解析编辑与 Whisper 识别管线 (SubtitleEngine, WhisperPipeline)
+│   ├── subtitles/          # 字幕解析编辑与 Whisper 识别管线 (SubtitleEngine, WhisperPipeline)
+│   └── synergy/            # FFmpeg × ImageMagick 双引擎协同管线 (MediaSynergyBuilder)
 ├── docs/                   # 代码审查与工程文档
 ├── ElaWidgetTools/         # 现代化 Fluent UI 组件库 (Vendored, MIT License, 补丁见 PATCHES.md)
 ├── i18n/                   # 多语言翻译源文件 (.ts)
-├── tests/                  # Qt Test (Qt6::Test) 自动化单元与回归测试套件 (26 套)
+├── tests/                  # Qt Test (Qt6::Test) 自动化单元与回归测试套件 (27 套)
 ├── .github/workflows/      # GitHub Actions Windows MSVC + Qt 6 + CTest CI
 ├── CMakeLists.txt          # 主 CMake 构建脚本
 └── CMakePresets.json       # CMake 配置/构建/测试预设
@@ -213,7 +214,7 @@ ctest --test-dir cmake-build-release --output-on-failure
 ctest --test-dir cmake-build-release --output-on-failure
 ```
 
-全部 26 项 Qt Test (`Qt6::Test`) 自动化测试套件：
+全部 27 项 Qt Test (`Qt6::Test`) 自动化测试套件：
 * `FFmpegCommandBuilder`：参数拼装、Muxer 格式别名自动纠偏、色彩空间、软编降级
 * `FFmpegProcess`：进程生命周期、进度行解析、中断与安全杀死
 * `JobListModel`：任务模型数据项增删查改与通知
@@ -240,6 +241,7 @@ ctest --test-dir cmake-build-release --output-on-failure
 * `AudioTagEngine`：音频标签、封面嵌入与导出参数构建
 * `MediaSalvageEngine`：损坏视频急救流程与重封装/强制转码命令构建
 * `MagickEngine`：ImageMagick 定位解析与图像转换/特效/ICO/PDF 命令构建
+* `MediaSynergy`：FFmpeg × ImageMagick 双引擎协同管线（联系表、叠加卡片、优化动图）与多引擎步骤持久化
 
 ---
 

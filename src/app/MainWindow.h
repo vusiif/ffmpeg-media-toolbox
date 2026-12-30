@@ -17,6 +17,7 @@ class HomePage;
 class ConvertPage;
 class ImagePage;
 class JoinPage;
+class SynergyPage;
 class BatchPage;
 class QueuePage;
 class SettingsPage;
@@ -58,6 +59,7 @@ protected:
     ConvertPage *m_convertPage = nullptr;
     ImagePage *m_imagePage = nullptr;
     JoinPage *m_joinPage = nullptr;
+    SynergyPage *m_synergyPage = nullptr;
     BatchPage *m_batchPage = nullptr;
     QueuePage *m_queuePage = nullptr;
     SettingsPage *m_settingsPage = nullptr;

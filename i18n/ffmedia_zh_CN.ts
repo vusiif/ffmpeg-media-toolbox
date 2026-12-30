@@ -3163,5 +3163,149 @@
         <source>join.engine</source>
         <translation>拼接引擎</translation>
     </message>
+    <message id="nav.synergy">
+        <source>nav.synergy</source>
+        <translation>双引擎协同</translation>
+    </message>
+    <message id="synergy.title">
+        <source>synergy.title</source>
+        <translation>FFmpeg × ImageMagick 双引擎协同工作台</translation>
+    </message>
+    <message id="synergy.status.ready">
+        <source>synergy.status.ready</source>
+        <translation>双引擎已就绪</translation>
+    </message>
+    <message id="synergy.status.missing">
+        <source>synergy.status.missing</source>
+        <translation>需要同时配置 FFmpeg 与 ImageMagick</translation>
+    </message>
+    <message id="synergy.notice.enginesRequired">
+        <source>synergy.notice.enginesRequired</source>
+        <translation>双引擎协同流程需要同时配置 FFmpeg 和 ImageMagick，请先在“设置”中指定路径。</translation>
+    </message>
+    <message id="synergy.notice.enqueued">
+        <source>synergy.notice.enqueued</source>
+        <translation>双引擎协同任务已加入队列。</translation>
+    </message>
+    <message id="synergy.notice.selectVideo">
+        <source>synergy.notice.selectVideo</source>
+        <translation>请先选择一个有效的输入视频文件。</translation>
+    </message>
+    <message id="synergy.tab.contactSheet">
+        <source>synergy.tab.contactSheet</source>
+        <translation>视频联系表</translation>
+    </message>
+    <message id="synergy.tab.overlayCard">
+        <source>synergy.tab.overlayCard</source>
+        <translation>动态叠加卡片</translation>
+    </message>
+    <message id="synergy.tab.optimizedAnim">
+        <source>synergy.tab.optimizedAnim</source>
+        <translation>优化动图</translation>
+    </message>
+    <message id="synergy.cs.desc">
+        <source>synergy.cs.desc</source>
+        <translation>使用 FFmpeg 均匀抽取视频帧，再通过 ImageMagick montage 合成为带标题的缩略图网格。</translation>
+    </message>
+    <message id="synergy.cs.grid">
+        <source>synergy.cs.grid</source>
+        <translation>网格布局（列 × 行）</translation>
+    </message>
+    <message id="synergy.cs.tileWidth">
+        <source>synergy.cs.tileWidth</source>
+        <translation>单格宽度 (px)</translation>
+    </message>
+    <message id="synergy.cs.spacing">
+        <source>synergy.cs.spacing</source>
+        <translation>网格间距 (px)</translation>
+    </message>
+    <message id="synergy.cs.bgColor">
+        <source>synergy.cs.bgColor</source>
+        <translation>背景颜色</translation>
+    </message>
+    <message id="synergy.cs.headerTitle">
+        <source>synergy.cs.headerTitle</source>
+        <translation>顶部标题</translation>
+    </message>
+    <message id="synergy.cs.headerPlaceholder">
+        <source>synergy.cs.headerPlaceholder</source>
+        <translation>可选：联系表顶部标题...</translation>
+    </message>
+    <message id="synergy.cs.generate">
+        <source>synergy.cs.generate</source>
+        <translation>生成联系表</translation>
+    </message>
+    <message id="synergy.card.desc">
+        <source>synergy.card.desc</source>
+        <translation>使用 ImageMagick 渲染圆角信息卡片，再通过 FFmpeg 叠加合成到视频画面上。</translation>
+    </message>
+    <message id="synergy.card.titleText">
+        <source>synergy.card.titleText</source>
+        <translation>卡片主标题</translation>
+    </message>
+    <message id="synergy.card.subtitleText">
+        <source>synergy.card.subtitleText</source>
+        <translation>卡片副标题</translation>
+    </message>
+    <message id="synergy.card.iconImage">
+        <source>synergy.card.iconImage</source>
+        <translation>图标图片</translation>
+    </message>
+    <message id="synergy.card.position">
+        <source>synergy.card.position</source>
+        <translation>叠加位置</translation>
+    </message>
+    <message id="synergy.card.margin">
+        <source>synergy.card.margin</source>
+        <translation>边距 (px)</translation>
+    </message>
+    <message id="synergy.card.size">
+        <source>synergy.card.size</source>
+        <translation>卡片尺寸（宽 × 高）</translation>
+    </message>
+    <message id="synergy.card.radius">
+        <source>synergy.card.radius</source>
+        <translation>圆角半径 (px)</translation>
+    </message>
+    <message id="synergy.card.colors">
+        <source>synergy.card.colors</source>
+        <translation>配色（背景 / 文字 / 强调色）</translation>
+    </message>
+    <message id="synergy.card.timeRange">
+        <source>synergy.card.timeRange</source>
+        <translation>显示时段（秒，0 表示全程）</translation>
+    </message>
+    <message id="synergy.card.generate">
+        <source>synergy.card.generate</source>
+        <translation>生成叠加视频</translation>
+    </message>
+    <message id="synergy.anim.desc">
+        <source>synergy.anim.desc</source>
+        <translation>使用 FFmpeg 抽取视频帧，再通过 ImageMagick 进行调色、自动裁边、锐化与动图压缩优化。</translation>
+    </message>
+    <message id="synergy.anim.timeRange">
+        <source>synergy.anim.timeRange</source>
+        <translation>截取区间（起点 / 时长）</translation>
+    </message>
+    <message id="synergy.anim.fpsWidth">
+        <source>synergy.anim.fpsWidth</source>
+        <translation>帧率与输出宽度</translation>
+    </message>
+    <message id="synergy.anim.maxColors">
+        <source>synergy.anim.maxColors</source>
+        <translation>最大调色板色数 (GIF)</translation>
+    </message>
+    <message id="synergy.anim.fuzz">
+        <source>synergy.anim.fuzz</source>
+        <translation>色彩容差 % (GIF)</translation>
+    </message>
+    <message id="synergy.anim.postFx">
+        <source>synergy.anim.postFx</source>
+        <translation>后期增强效果</translation>
+    </message>
+    <message id="synergy.anim.generate">
+        <source>synergy.anim.generate</source>
+        <translation>生成优化动图</translation>
+    </message>
 </context>
 </TS>

@@ -45,6 +45,9 @@ struct JobLog {
 struct JobStep {
     QStringList arguments;
     double duration = 0;
+    QString program;
+    JobEngine engine = JobEngine::FFmpeg;
+    bool hasEngineOverride = false;
 };
 
 class Job : public QObject

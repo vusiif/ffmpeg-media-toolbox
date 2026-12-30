@@ -39,7 +39,7 @@ src/            → C++ (backend + UI)
   animation/    → Animated GIF / WebP / APNG engine
   app/          → MainWindow, RecentFiles, pages/, dialogs/, widgets/
     dialogs/    → 8 Studio dialogs (ABCompare, AudioTag, Filter, Gif, LosslessCut, Pip, Subtitle, VideoQuality)
-    pages/      → Top-level pages (+ batch/, convert/, image/, repair/, video/ subcomponents)
+    pages/      → Top-level pages (+ batch/, convert/, image/, repair/, video/ subcomponents, plus SynergyPage)
     widgets/    → Custom widgets (VideoPlayerWidget, DamageTimelineSlider)
   audio/        → Audio tag and cover art engine
   batch/        → Batch export matrix and folder watcher service
@@ -58,10 +58,11 @@ src/            → C++ (backend + UI)
   quality/      → VMAF / SSIM / PSNR quality evaluator
   repair/       → Untrunc locator/process and media salvage engine
   subtitles/    → Subtitle engine and Whisper pipeline
+  synergy/      → Dual-engine FFmpeg x ImageMagick synergy builder
 docs/           → Audit reports and engineering review notes
 ElaWidgetTools/ → Vendored UI framework (MIT, local patches documented in PATCHES.md)
 i18n/           → Translation files (.ts)
-tests/          → 26 Qt Test (Qt6::Test) suites
+tests/          → 27 Qt Test (Qt6::Test) suites
 .github/        → GitHub Actions CI workflows
 Others/         → External UI references / optional untrunc binaries (not tracked/built)
 ```

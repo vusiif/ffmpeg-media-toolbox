@@ -103,9 +103,11 @@ QString Job::commandDisplayString() const
     const QList<JobStep> steps = m_commandSteps.isEmpty()
         ? QList<JobStep>{{m_commandArguments, m_totalDuration}} : m_commandSteps;
     for (const JobStep &step : steps) {
+        const QString stepProgram = step.program.isEmpty() ? m_commandProgram : step.program;
+        const JobEngine stepEngine = step.hasEngineOverride ? step.engine : m_engine;
         QStringList parts;
-        parts << m_commandProgram;
-        const QStringList invocationArgs = (m_engine == JobEngine::FFmpeg)
+        parts << stepProgram;
+        const QStringList invocationArgs = (stepEngine == JobEngine::FFmpeg)
             ? FFmpegProcess::buildInvocationArguments(step.arguments)
             : step.arguments;
         for (QString arg : invocationArgs) {
@@ -178,8 +180,17 @@ QJsonObject Job::toJson() const
     obj[QStringLiteral("totalDuration")] = m_totalDuration;
     QJsonArray steps;
     for (const JobStep &step : m_commandSteps) {
-        steps.append(QJsonObject{{QStringLiteral("arguments"), QJsonArray::fromStringList(step.arguments)},
-                                 {QStringLiteral("duration"), step.duration}});
+        QJsonObject stepObj{
+            {QStringLiteral("arguments"), QJsonArray::fromStringList(step.arguments)},
+            {QStringLiteral("duration"), step.duration}
+        };
+        if (!step.program.isEmpty()) {
+            stepObj[QStringLiteral("program")] = step.program;
+        }
+        if (step.hasEngineOverride) {
+            stepObj[QStringLiteral("engine")] = static_cast<int>(step.engine);
+        }
+        steps.append(stepObj);
     }
     obj[QStringLiteral("commandSteps")] = steps;
     QJsonObject files;
@@ -299,7 +310,19 @@ Job* Job::fromJson(const QJsonObject &obj, QObject *parent)
         for (const QJsonValue &arg : step.value(QStringLiteral("arguments")).toArray()) {
             arguments << arg.toString();
         }
-        steps.append({arguments, step.value(QStringLiteral("duration")).toDouble()});
+        JobStep jobStep;
+        jobStep.arguments = arguments;
+        jobStep.duration = step.value(QStringLiteral("duration")).toDouble();
+        jobStep.program = step.value(QStringLiteral("program")).toString();
+        if (step.contains(QStringLiteral("engine"))) {
+            const int stepEngineInt = step.value(QStringLiteral("engine")).toInt(-1);
+            if (stepEngineInt >= static_cast<int>(JobEngine::FFmpeg) &&
+                stepEngineInt <= static_cast<int>(JobEngine::ImageMagick)) {
+                jobStep.engine = static_cast<JobEngine>(stepEngineInt);
+                jobStep.hasEngineOverride = true;
+            }
+        }
+        steps.append(jobStep);
     }
     if (!steps.isEmpty()) {
         QMap<QString, QString> files;

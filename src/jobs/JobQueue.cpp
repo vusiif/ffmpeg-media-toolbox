@@ -30,6 +30,28 @@ bool isWorkspaceFileName(const QString &name)
         !name.contains(QLatin1Char(':')) && !name.contains(QChar::Null);
 }
 
+QString validateStepEngine(JobEngine engine, const QString &program, const FFmpegLocator *locator)
+{
+    if (engine == JobEngine::FFmpeg) {
+        if (!locator || !locator->isValid()) {
+            return QStringLiteral("FFmpeg not found");
+        }
+        if (program.isEmpty()) {
+            return QStringLiteral("Invalid command");
+        }
+        return {};
+    }
+    if (engine == JobEngine::ImageMagick) {
+        const bool hasPathSep = program.contains(QLatin1Char('/')) ||
+                                program.contains(QLatin1Char('\\'));
+        if (program.isEmpty() || (hasPathSep && !QFileInfo::exists(program))) {
+            return QStringLiteral("ImageMagick not found");
+        }
+        return {};
+    }
+    return QStringLiteral("Invalid command");
+}
+
 bool isProgressKeyValueLine(const QString &line)
 {
     const int eqIdx = line.indexOf(QLatin1Char('='));
@@ -464,31 +486,28 @@ void JobQueue::clearCompleted()
 
 void JobQueue::startJob(Job *job)
 {
-    QString program = job->commandProgram();
+    const auto steps = job->commandSteps();
+    const QString program = steps.isEmpty()
+        ? job->commandProgram()
+        : (steps.first().program.isEmpty() ? job->commandProgram() : steps.first().program);
+    const JobEngine effectiveEngine = steps.isEmpty()
+        ? job->engine()
+        : (steps.first().hasEngineOverride ? steps.first().engine : job->engine());
 
-    if (job->engine() == JobEngine::FFmpeg) {
-        if (!m_locator || !m_locator->isValid()) {
-            job->setStatus(JobStatus::Failed);
-            job->setErrorMessage(QStringLiteral("FFmpeg not found"));
-            return;
-        }
-    } else if (job->engine() == JobEngine::ImageMagick) {
-        const bool hasPathSep = program.contains(QLatin1Char('/')) ||
-                                program.contains(QLatin1Char('\\'));
-        if (program.isEmpty() || (hasPathSep && !QFileInfo::exists(program))) {
-            job->setStatus(JobStatus::Failed);
-            job->setErrorMessage(QStringLiteral("ImageMagick not found"));
-            return;
-        }
+    const QString engineError = validateStepEngine(effectiveEngine, program, m_locator);
+    if (!engineError.isEmpty()) {
+        job->setStatus(JobStatus::Failed);
+        job->setErrorMessage(engineError);
+        return;
     }
 
-    if (program.isEmpty() || (!job->stagedOutputFile().isEmpty() && job->commandSteps().isEmpty())) {
+    if (!job->stagedOutputFile().isEmpty() && steps.isEmpty()) {
         job->setStatus(JobStatus::Failed);
         job->setErrorMessage(QStringLiteral("Invalid command"));
         return;
     }
 
-    if (!job->commandSteps().isEmpty()) {
+    if (!steps.isEmpty()) {
         const QString stagedFile = job->stagedOutputFile();
         if (!stagedFile.isEmpty() && (!isWorkspaceFileName(stagedFile) || job->outputFile().isEmpty())) {
             job->setErrorMessage(trId("cut.export.invalidInput"));
@@ -572,23 +591,34 @@ void JobQueue::startJob(Job *job)
 
 void JobQueue::startStep(Job *job, FFmpegProcess *process)
 {
-    const bool useFFmpegProgress = (job->engine() == JobEngine::FFmpeg);
     const auto steps = job->commandSteps();
     if (steps.isEmpty()) {
+        const bool useFFmpegProgress = (job->engine() == JobEngine::FFmpeg);
         process->start(job->commandProgram(), job->commandArguments(),
                        job->totalDuration(), useFFmpegProgress);
         return;
     }
     const auto state = m_sequences.value(job->id());
-    QStringList arguments = steps.at(state.index).arguments;
+    const JobStep &step = steps.at(state.index);
+    const QString stepProgram = step.program.isEmpty() ? job->commandProgram() : step.program;
+    const JobEngine stepEngine = step.hasEngineOverride ? step.engine : job->engine();
+    const QString engineError = validateStepEngine(stepEngine, stepProgram, m_locator);
+    if (!engineError.isEmpty()) {
+        job->addLog(QStringLiteral("Step %1/%2 failed validation: %3")
+                        .arg(state.index + 1).arg(steps.size()).arg(engineError));
+        job->setErrorMessage(engineError);
+        job->setStatus(JobStatus::Failed);
+        return;
+    }
+    const bool useFFmpegProgress = (stepEngine == JobEngine::FFmpeg);
+    QStringList arguments = step.arguments;
     for (QString &argument : arguments) {
         argument.replace(Job::workspaceToken(), state.workspace->path());
     }
     job->addLog(QStringLiteral("Step %1/%2: %3 %4")
                     .arg(state.index + 1).arg(steps.size())
-                    .arg(job->commandProgram(), arguments.join(QLatin1Char(' '))));
-    process->start(job->commandProgram(), arguments,
-                   steps.at(state.index).duration, useFFmpegProgress);
+                    .arg(stepProgram, arguments.join(QLatin1Char(' '))));
+    process->start(stepProgram, arguments, step.duration, useFFmpegProgress);
 }
 
 void JobQueue::onJobFinished(bool success)
@@ -606,14 +636,23 @@ void JobQueue::onJobFinished(bool success)
     const QUuid jobId = it.key();
 
     Job *job = m_model->findJobById(jobId.toString());
+    QString publicationError;
     if (job && success && job->status() == JobStatus::Running &&
         m_sequences.contains(jobId) &&
         m_sequences[jobId].index + 1 < job->commandSteps().size()) {
-        ++m_sequences[jobId].index;
-        startStep(job, process);
-        return;
+        const int nextIndex = m_sequences[jobId].index + 1;
+        const JobStep &nextStep = job->commandSteps().at(nextIndex);
+        const QString nextProgram = nextStep.program.isEmpty() ? job->commandProgram() : nextStep.program;
+        const JobEngine nextEngine = nextStep.hasEngineOverride ? nextStep.engine : job->engine();
+        const QString stepError = validateStepEngine(nextEngine, nextProgram, m_locator);
+        if (stepError.isEmpty()) {
+            m_sequences[jobId].index = nextIndex;
+            startStep(job, process);
+            return;
+        }
+        success = false;
+        publicationError = stepError;
     }
-    QString publicationError;
     if (job && success && job->status() == JobStatus::Running && !job->stagedOutputFile().isEmpty()) {
         const auto state = m_sequences.value(jobId);
         QFile result(state.workspace->filePath(job->stagedOutputFile()));
@@ -635,7 +674,15 @@ void JobQueue::onJobFinished(bool success)
             job->setProgress(1.0);
             job->addLog(QStringLiteral("Completed successfully"));
         } else {
-            if (job->engine() == JobEngine::FFmpeg && job->commandSteps().isEmpty() &&
+            JobEngine activeStepEngine = job->engine();
+            if (!job->commandSteps().isEmpty() && m_sequences.contains(jobId)) {
+                const int idx = m_sequences.value(jobId).index;
+                if (idx >= 0 && idx < job->commandSteps().size()) {
+                    const JobStep &step = job->commandSteps().at(idx);
+                    activeStepEngine = step.hasEngineOverride ? step.engine : job->engine();
+                }
+            }
+            if (activeStepEngine == JobEngine::FFmpeg && job->commandSteps().isEmpty() &&
                 job->autoSoftwareFallback() && !job->fallbackAttempted()) {
                 QStringList fallbackArgs;
                 if (FFmpegCommandBuilder::canFallbackToSoftware(job->commandArguments(), &fallbackArgs)) {
